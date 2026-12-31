@@ -205,13 +205,29 @@ def save_alarm(user_id, alarm_type, message):
     conn.commit()
     conn.close()
 
-def get_alarms(user_id, unread_only=False):
+def has_recent_alarm(user_id, alarm_type, hours):
+    """Aynı türde alarm son `hours` saat içinde kaydedildiyse True döner."""
     conn = get_connection()
     cursor = conn.cursor()
-    if unread_only:
-        cursor.execute('SELECT * FROM alarms WHERE user_id = ? AND is_read = 0 ORDER BY created_at DESC', (user_id,))
-    else:
-        cursor.execute('SELECT * FROM alarms WHERE user_id = ? ORDER BY created_at DESC LIMIT 20', (user_id,))
+    # created_at UTC olarak tutulur; SQLite'ın 'now' değeri de UTC'dir
+    cursor.execute('''
+        SELECT 1 FROM alarms
+        WHERE user_id = ? AND alarm_type = ? AND created_at >= datetime('now', ?)
+        LIMIT 1
+    ''', (user_id, alarm_type, f'-{int(hours)} hours'))
+    found = cursor.fetchone() is not None
+    conn.close()
+    return found
+
+def get_alarms(user_id, unread_only=False, days=7):
+    """Son `days` gündeki alarmlar, yeniden eskiye."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT * FROM alarms
+        WHERE user_id = ? AND created_at >= datetime('now', ?) AND (is_read = 0 OR ? = 0)
+        ORDER BY created_at DESC, id DESC LIMIT 20
+    ''', (user_id, f'-{int(days)} days', int(unread_only)))
     alarms = cursor.fetchall()
     conn.close()
     return [dict(a) for a in alarms]

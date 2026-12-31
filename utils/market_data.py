@@ -31,6 +31,7 @@ REFERENCE_DATA = {
 }
 
 FED_CACHE_HOURS = 6
+USD_CHANGE_CACHE_HOURS = 6
 
 def _save_to_cache(key, value):
     try:
@@ -47,6 +48,13 @@ def _get_from_cache(key):
     except:
         pass
     return None, None
+
+def _get_fresh_from_cache(key, hours):
+    """Önbellekteki değer `hours` saatten yeniyse döner, değilse None."""
+    value, timestamp = _get_from_cache(key)
+    if value is not None and datetime.now(turkey_tz) - datetime.fromisoformat(timestamp) < timedelta(hours=hours):
+        return value
+    return None
 
 def _fetch_with_fallback(key, fetch_func):
     try:
@@ -68,6 +76,20 @@ def get_usd_try():
         data = ticker.fast_info
         return round(data.last_price, 2)
     return _fetch_with_fallback("usd_try", fetch)
+
+# --- USD/TRY SON BİR AYLIK DEĞİŞİM (%) ---
+def get_usd_monthly_change():
+    """Veri alınamazsa None döner."""
+    cached_value = _get_fresh_from_cache("usd_monthly_change", USD_CHANGE_CACHE_HOURS)
+    if cached_value is not None:
+        return cached_value
+    try:
+        prices = yf.Ticker("USDTRY=X").history(period="1mo")["Close"].dropna()
+        change = round(float(prices.iloc[-1] / prices.iloc[0] - 1) * 100, 2)
+    except Exception:
+        return None
+    _save_to_cache("usd_monthly_change", change)
+    return change
 
 # --- EUR/TRY ---
 def get_eur_try():
@@ -104,8 +126,8 @@ def get_inflation_rate():
 
 # --- FED FAİZ ORANI (hedef aralığın üst sınırı) ---
 def get_fed_rate():
-    cached_value, timestamp = _get_from_cache("fed_rate")
-    if cached_value and datetime.now(turkey_tz) - datetime.fromisoformat(timestamp) < timedelta(hours=FED_CACHE_HOURS):
+    cached_value = _get_fresh_from_cache("fed_rate", FED_CACHE_HOURS)
+    if cached_value:
         return cached_value, "live"
 
     def fetch():

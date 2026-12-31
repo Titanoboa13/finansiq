@@ -3,10 +3,23 @@ import sys
 import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from datetime import datetime
+
 import plotly.graph_objects as go
+import pytz
 from database.db import get_profile, get_alarms, mark_alarms_read
 from agents.orchestrator import run_workflow
 from utils.market_data import get_all_market_data, get_data_status_message
+
+turkey_tz = pytz.timezone('Europe/Istanbul')
+
+# "Simüle Et" düğmesinin açacağı senaryo; listede olmayan alarmlarda düğme gösterilmez
+ALARM_SCENARIOS = {
+    "usd_spike": "usd_increase",
+    "usd_monthly_rise": "usd_increase",
+    "gold_spike": "gold_increase",
+    "bist_crash": "bist_crash",
+}
 
 def show_portfolio_method(result, risk_profile):
     """Dağılımın nasıl hesaplandığını varsayımlarıyla birlikte gösterir."""
@@ -110,16 +123,22 @@ def show_dashboard():
             msg = alarm.get('message', '')
             if not msg:
                 continue
-            severity = "high" if any(w in msg for w in ['🚨', '⚠️']) else ""
+            severity = "high" if '⚠️' in msg else ""
+            # created_at UTC olarak kaydedilir
+            created_at = datetime.fromisoformat(alarm['created_at']).replace(tzinfo=pytz.utc)
+            alarm_date = created_at.astimezone(turkey_tz).strftime("%d.%m.%Y %H:%M")
+            scenario = ALARM_SCENARIOS.get(alarm['alarm_type'])
             col_msg, col_btn = st.columns([6, 1])
             with col_msg:
                 st.markdown(f"""
                 <div class='alarm-card {severity}'>
                     {msg}
+                    <div style='font-size:0.7rem;color:#64748B;margin-top:0.25rem;'>{alarm_date}</div>
                 </div>
                 """, unsafe_allow_html=True)
             with col_btn:
-                if st.button("Simüle Et", key=f"sim_{alarm['id']}"):
+                if scenario and st.button("Simüle Et", key=f"sim_{alarm['id']}"):
+                    st.session_state.selected_scenario = scenario
                     st.session_state.page = 'scenarios'
                     st.rerun()
         if unread:
@@ -127,7 +146,7 @@ def show_dashboard():
     else:
         st.markdown("""
         <div class='alarm-card'>
-            📭 Şu an aktif piyasa alarmı bulunmuyor.
+            📭 Son 7 günde piyasa alarmı yok.
         </div>
         """, unsafe_allow_html=True)
     st.divider()
