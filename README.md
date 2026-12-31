@@ -1,5 +1,7 @@
 # 💎 FinansIQ — Türkiye'nin Tarafsız Finansal Danışmanı
 
+[![Testler](https://github.com/Titanoboa13/finansiq/actions/workflows/tests.yml/badge.svg)](https://github.com/Titanoboa13/finansiq/actions/workflows/tests.yml)
+
 > BTK Akademi & Google & Girişimcilik Vakfı — Hackathon 2026
 
 🌐 Canlı Demo: https://finansiq.streamlit.app
