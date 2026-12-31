@@ -70,6 +70,52 @@ Risk profili, kullanıcının **almak istediği** risk (tolerans soruları) ile 
 
 **Varsayımlar:** Mevduat ve tahvilin oynaklığı ile korelasyonları, risk primi ve vergi oranları varsayımdır. Enflasyon ve faiz vade boyunca sabit, aylık tasarrufun ise her yıl enflasyon kadar arttığı kabul edilir. Enflasyon düşüşü senaryosunda faizlerin ve beklenen getirilerin enflasyonla aynı puanda düştüğü varsayılır. Sonuçlar yatırım tavsiyesi değildir.
 
+## 📏 Ne kadar iyi çalışıyor?
+
+### Yapay zeka
+
+| Ölçüm | Sonuç |
+|---|---|
+| Soru doğru uzmana gitti (yeni 20 soru) | **19/20** (istem iyileştirilmeden önce 18/20) |
+| Soru doğru uzmana gitti (geliştirmede kullanılan 50 soru) | 50/50 (önce 47/50) |
+| Gemini yerine anahtar kelime yedeği | 10/20 ve 23/50 |
+| RAG doğru bilgiyi ilk parçada buldu | 25/25 |
+
+Senaryo sorularında türün ve sayının da doğru çıkarılması gerekir ("Dolar 60 olursa" → yaklaşık %16 artış). Yeni 20 soru, istem değiştirilmeden önce yazıldı ve geliştirmede kullanılmadı. Aradaki bir soruluk fark küçüktür; kesin bir iyileşme kanıtı sayılmaz.
+
+Soruları geliştirici hazırladı; gerçek kullanıcı sorularıyla ölçülmedi. Bilgi tabanı 15 parçadan oluştuğu için RAG araması kolay bir testtir. Üretilen cevapların doğruluğu ayrıca ölçülmedi.
+
+### Portföy (backtest)
+
+Her ay sonunda yalnızca o güne kadar bilinen verilerle portföy kuruldu ve sonraki ayın gerçek getirisi ölçüldü (Şubat 2010 - Kasım 2026, 202 ay).
+
+| Strateji | Yıllık getiri | Reel getiri | Oynaklık | En büyük düşüş | Sharpe |
+|---|---|---|---|---|---|
+| FinansIQ Muhafazakâr | %20,3 | -%0,8 | %8,4 | -%6,5 | 0,80 |
+| **FinansIQ Dengeli** | **%24,4** | **%2,5** | **%12,9** | **-%13,9** | **0,81** |
+| FinansIQ Agresif | %25,6 | %3,5 | %15,8 | -%20,6 | 0,75 |
+| Eşit dağılım | %23,0 | %1,4 | %11,1 | -%10,3 | 0,83 |
+| Yalnızca altın | %32,5 | %9,2 | %22,3 | -%27,3 | 0,83 |
+| Yalnızca dolar/euro | %22,5 | %1,0 | %17,0 | -%24,1 | 0,55 |
+| Yalnızca BIST | %19,5 | -%1,6 | %26,6 | -%28,1 | 0,34 |
+| Yalnızca mevduat | %12,9 | -%6,9 | %2,8 | %0,0 | - |
+
+![Enflasyondan arındırılmış birikim](evaluation/backtest.png)
+
+- Dengeli portföy mevduatı açık farkla geçti: yılda +9,6 puan (%95 güven aralığı +4,4 ile +17,5).
+- Eşit dağılıma karşı üstünlüğü **kanıtlanmadı**: +1,1 puan, ama güven aralığı sıfırı içeriyor (-0,7 ile +2,2) ve Sharpe oranı biraz daha düşük.
+- Yalnızca altın tutmak daha çok kazandırdı, ama en büyük düşüşü iki kat büyüktü.
+- Oynaklık, tahvil olmadığı için Muhafazakâr ve Dengeli profillerin sınırını (%6 ve %11) aştı.
+
+**Sınırlar:** Tahvilin ücretsiz fiyat geçmişi olmadığı için backtest'te tahvil yok; uygulama ise portföyün önemli bir kısmını tahvile ayırabiliyor. Mevduat getirisi politika faizinden hesaplandı, gerçek mevduat faizleri bazı dönemlerde farklıydı. BIST getirisi temettüleri içermiyor. İşlem maliyeti %0,2 ve stopaj %17,5 varsayıldı. Geçmiş sonuçlar geleceği garanti etmez.
+
+Politika faizi ve TÜFE verisi: [BIS](https://data.bis.org). Fiyatlar: Yahoo Finance.
+
+```bash
+python evaluation/backtest.py       # internet gerekir
+python evaluation/evaluate_ai.py    # Gemini API anahtarı gerekir
+```
+
 ## 🏗️ Kurulum
 
 ```bash
@@ -102,6 +148,7 @@ finansiq/
 ├── pages/           # Streamlit sayfa bileşenleri
 ├── utils/           # Yardımcı modüller
 ├── database/        # SQLite veritabanı katmanı
+├── evaluation/      # Yapay zeka değerlendirmesi ve backtest
 ├── tests/           # Birim testleri
 ├── data/            # Yerel veri depolama
 └── app.py           # Ana uygulama

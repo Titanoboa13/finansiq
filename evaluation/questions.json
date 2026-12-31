@@ -1,0 +1,437 @@
+{
+  "market_data": {
+    "usd_try": {
+      "value": 51.8
+    },
+    "gold_gram_try": {
+      "value": 5900
+    },
+    "bist100": {
+      "value": 11500
+    }
+  },
+  "routing": [
+    {
+      "question": "Portföyüm nasıl dağılmalı?",
+      "route": "portfolio"
+    },
+    {
+      "question": "Hedefime ulaşma ihtimalim kaç?",
+      "route": "portfolio"
+    },
+    {
+      "question": "bana göre altına ne kadar ayırmalıyım",
+      "route": "portfolio"
+    },
+    {
+      "question": "Param hedefime yetecek mi?",
+      "route": "portfolio"
+    },
+    {
+      "question": "Portföyümde neden bu kadar çok tahvil var?",
+      "route": "portfolio"
+    },
+    {
+      "question": "5 yıl sonra birikimim ne kadar olur?",
+      "route": "portfolio"
+    },
+    {
+      "question": "Yatırım dağılımımı açıklar mısın",
+      "route": "portfolio"
+    },
+    {
+      "question": "ev almak için yeterince biriktirebiliyor muyum",
+      "route": "portfolio"
+    },
+    {
+      "question": "Portföyümün riski yüksek mi?",
+      "route": "portfolio"
+    },
+    {
+      "question": "Hedefe yetişmek için ayda ne kadar daha biriktirmem lazım?",
+      "route": "portfolio"
+    },
+    {
+      "question": "birikimimi nasıl değerlendirmeliyim",
+      "route": "portfolio"
+    },
+    {
+      "question": "benim için dolar mı altın mı daha ağırlıklı olmalı",
+      "route": "portfolio"
+    },
+    {
+      "question": "Bu ay en çok neye para harcadım?",
+      "route": "expense"
+    },
+    {
+      "question": "Harcamalarım çok mu fazla?",
+      "route": "expense"
+    },
+    {
+      "question": "market harcamam normal mi",
+      "route": "expense"
+    },
+    {
+      "question": "Nereden tasarruf edebilirim?",
+      "route": "expense"
+    },
+    {
+      "question": "faturalara ne kadar gitmiş",
+      "route": "expense"
+    },
+    {
+      "question": "Gelirimin yüzde kaçını harcıyorum?",
+      "route": "expense"
+    },
+    {
+      "question": "Eğlenceye fazla mı para veriyorum",
+      "route": "expense"
+    },
+    {
+      "question": "kiram gelirime göre yüksek mi",
+      "route": "expense"
+    },
+    {
+      "question": "Bütçemi nasıl düzeltebilirim?",
+      "route": "expense"
+    },
+    {
+      "question": "geçen ay ne kadar harcadım",
+      "route": "expense"
+    },
+    {
+      "question": "Enflasyon nedir?",
+      "route": "general"
+    },
+    {
+      "question": "Merhaba",
+      "route": "general"
+    },
+    {
+      "question": "Mevduat stopajı yüzde kaç?",
+      "route": "general"
+    },
+    {
+      "question": "TCMB faizi neden artırır?",
+      "route": "general"
+    },
+    {
+      "question": "Altın neden güvenli liman sayılıyor?",
+      "route": "general"
+    },
+    {
+      "question": "FED faiz artırınca Türkiye'ye ne olur?",
+      "route": "general"
+    },
+    {
+      "question": "bitcoin almalı mıyım",
+      "route": "general"
+    },
+    {
+      "question": "Dolar artarsa ne olur?",
+      "route": "general"
+    },
+    {
+      "question": "Acil durum fonu ne kadar olmalı?",
+      "route": "general"
+    },
+    {
+      "question": "Eurobond ne demek",
+      "route": "general"
+    },
+    {
+      "question": "Şu an dolar kaç TL?",
+      "route": "general"
+    },
+    {
+      "question": "Dolar 40 TL'ye düşerse ne olur?",
+      "route": "general"
+    },
+    {
+      "question": "bileşik faiz nasıl çalışır",
+      "route": "general"
+    },
+    {
+      "question": "teşekkür ederim, çok yardımcı oldun",
+      "route": "general"
+    },
+    {
+      "question": "Dolar 60 TL olursa portföyüm ne olur?",
+      "route": "scenario",
+      "scenario_type": "usd_increase",
+      "scenario_value": 15.8
+    },
+    {
+      "question": "dolar yüzde 30 artarsa param ne olur",
+      "route": "scenario",
+      "scenario_type": "usd_increase",
+      "scenario_value": 30
+    },
+    {
+      "question": "Kur 70 liraya çıkarsa hedefim etkilenir mi?",
+      "route": "scenario",
+      "scenario_type": "usd_increase",
+      "scenario_value": 35.1
+    },
+    {
+      "question": "doların %10 yükselmesi beni nasıl etkiler",
+      "route": "scenario",
+      "scenario_type": "usd_increase",
+      "scenario_value": 10
+    },
+    {
+      "question": "Borsa %25 düşerse birikimime ne olur?",
+      "route": "scenario",
+      "scenario_type": "bist_crash",
+      "scenario_value": 25
+    },
+    {
+      "question": "BIST100 9000 puana inerse portföyüm ne kaybeder?",
+      "route": "scenario",
+      "scenario_type": "bist_crash",
+      "scenario_value": 21.7
+    },
+    {
+      "question": "borsa yarı yarıya çökerse ne olur",
+      "route": "scenario",
+      "scenario_type": "bist_crash",
+      "scenario_value": 50
+    },
+    {
+      "question": "Altın %15 yükselirse portföyüm ne kadar kazanır?",
+      "route": "scenario",
+      "scenario_type": "gold_increase",
+      "scenario_value": 15
+    },
+    {
+      "question": "Gram altın 7000 lira olursa ne olur?",
+      "route": "scenario",
+      "scenario_type": "gold_increase",
+      "scenario_value": 18.6
+    },
+    {
+      "question": "gram altin yuzde 40 artsa hedefe yetisir miyim",
+      "route": "scenario",
+      "scenario_type": "gold_increase",
+      "scenario_value": 40
+    },
+    {
+      "question": "Enflasyon 10 puan düşerse hedefime ulaşır mıyım?",
+      "route": "scenario",
+      "scenario_type": "inflation_drop",
+      "scenario_value": 10
+    },
+    {
+      "question": "Enflasyon %15'e inerse portföyüm nasıl değişir?",
+      "route": "scenario",
+      "scenario_type": "inflation_drop",
+      "scenario_value": 15.1
+    },
+    {
+      "question": "Her ay 5000 TL daha biriktirsem ne olur?",
+      "route": "scenario",
+      "scenario_type": "extra_monthly",
+      "scenario_value": 5000
+    },
+    {
+      "question": "ayda fazladan 3 bin lira koyarsam hedefe yetişir miyim",
+      "route": "scenario",
+      "scenario_type": "extra_monthly",
+      "scenario_value": 3000
+    }
+  ],
+  "routing_holdout": [
+    {
+      "question": "Emeklilik için biriktirdiğim para yeterli olacak mı?",
+      "route": "portfolio"
+    },
+    {
+      "question": "paramın ne kadarını borsaya koymalıyım",
+      "route": "portfolio"
+    },
+    {
+      "question": "Bana önerdiğin dağılımda altın neden var?",
+      "route": "portfolio"
+    },
+    {
+      "question": "hedefim için kaç lira eksiğim var",
+      "route": "portfolio"
+    },
+    {
+      "question": "10 yıl sonunda elimde kaç para olur",
+      "route": "portfolio"
+    },
+    {
+      "question": "En büyük gider kalemim hangisi?",
+      "route": "expense"
+    },
+    {
+      "question": "ulaşıma çok para gidiyor galiba",
+      "route": "expense"
+    },
+    {
+      "question": "Maaşımın ne kadarı harcamalara gidiyor?",
+      "route": "expense"
+    },
+    {
+      "question": "aboneliklerim bütçemi zorluyor mu",
+      "route": "expense"
+    },
+    {
+      "question": "Harcama alışkanlıklarım sağlıklı mı?",
+      "route": "expense"
+    },
+    {
+      "question": "Tahvil ile bono arasındaki fark ne?",
+      "route": "general"
+    },
+    {
+      "question": "Euro bugün kaç lira?",
+      "route": "general"
+    },
+    {
+      "question": "kripto güvenli mi",
+      "route": "general"
+    },
+    {
+      "question": "Enflasyon neden düşmüyor?",
+      "route": "general"
+    },
+    {
+      "question": "günaydın nasılsın",
+      "route": "general"
+    },
+    {
+      "question": "Dolar 55 lirayı görürse birikimim ne olur",
+      "route": "scenario",
+      "scenario_type": "usd_increase",
+      "scenario_value": 6.2
+    },
+    {
+      "question": "borsa %40 çakılırsa portföyüm ne olur",
+      "route": "scenario",
+      "scenario_type": "bist_crash",
+      "scenario_value": 40
+    },
+    {
+      "question": "Altın yüzde 10 pahalanırsa hedefime yaklaşır mıyım",
+      "route": "scenario",
+      "scenario_type": "gold_increase",
+      "scenario_value": 10
+    },
+    {
+      "question": "enflasyon yüzde 25e düşerse durumum ne olur",
+      "route": "scenario",
+      "scenario_type": "inflation_drop",
+      "scenario_value": 5.1
+    },
+    {
+      "question": "aylık birikimimi 10 bin lira artırsam ne değişir",
+      "route": "scenario",
+      "scenario_type": "extra_monthly",
+      "scenario_value": 10000
+    }
+  ],
+  "retrieval": [
+    {
+      "question": "Mevduat stopajı yüzde kaç?",
+      "expected": "6 aya kadar vadede %17,5"
+    },
+    {
+      "question": "Bankadaki paramın ne kadarı devlet güvencesinde?",
+      "expected": "1.600.000 TL"
+    },
+    {
+      "question": "Hisse satınca vergi öder miyim?",
+      "expected": "bireysel yatırımcı için stopaj oranı 2026'da %0"
+    },
+    {
+      "question": "temettüden ne kadar kesiliyor",
+      "expected": "%15 stopaj kesilir"
+    },
+    {
+      "question": "Devlet tahvili kazancından vergi var mı?",
+      "expected": "31 Aralık 2027'ye kadar uzatılmıştır"
+    },
+    {
+      "question": "Bitcoin kazancı vergiye tabi mi?",
+      "expected": "kriptoya özgü bir gelir vergisi"
+    },
+    {
+      "question": "Kripto portföyün en fazla ne kadarı olmalı?",
+      "expected": "%5-10'unu geçmemelidir"
+    },
+    {
+      "question": "Acil durum için kenarda ne kadar para durmalı?",
+      "expected": "3-6 aylık gideri karşılayacak"
+    },
+    {
+      "question": "50/30/20 kuralı nedir",
+      "expected": "Bütçe kuralı 50/30/20"
+    },
+    {
+      "question": "Ev kiraya verince yılda yüzde kaç kazandırır?",
+      "expected": "konut değerinin %3-5'i"
+    },
+    {
+      "question": "eurobond nedir",
+      "expected": "Eurobond: döviz cinsinden"
+    },
+    {
+      "question": "Faizler yükselince tahvil fiyatı neden düşer?",
+      "expected": "Faiz oranları yükselince tahvil fiyatları düşer"
+    },
+    {
+      "question": "Gram altının fiyatını ne belirler?",
+      "expected": "hem ons altın fiyatından hem de"
+    },
+    {
+      "question": "FED faiz artırınca dolar ne olur?",
+      "expected": "FED faiz artışı → Dolar güçlenir"
+    },
+    {
+      "question": "Amerika merkez bankası yılda kaç kere toplanıyor?",
+      "expected": "yılda 8 kez"
+    },
+    {
+      "question": "Merkez bankası faizi neden artırır?",
+      "expected": "enflasyonla mücadelede ana araçtır"
+    },
+    {
+      "question": "BIST100 ne demek",
+      "expected": "en büyük 100 şirketinin"
+    },
+    {
+      "question": "Enflasyona karşı paramı nasıl korurum?",
+      "expected": "en etkili korunma araçları"
+    },
+    {
+      "question": "Her ay aynı miktarda yatırım yapmak mantıklı mı?",
+      "expected": "Düzenli yatırım (DCA)"
+    },
+    {
+      "question": "tek bir şeye yatırım yapmak neden riskli",
+      "expected": "Çeşitlendirme: Tek bir"
+    },
+    {
+      "question": "Döviz tutarken zarar edebilir miyim?",
+      "expected": "Kur riski çift yönlüdür"
+    },
+    {
+      "question": "Faizsiz yatırım seçeneği var mı?",
+      "expected": "Katılım bankası hesapları"
+    },
+    {
+      "question": "Önce kredi kartı borcumu mu kapatmalıyım?",
+      "expected": "Yüksek faizli borçları öncelikle"
+    },
+    {
+      "question": "Evi satıp hemen nakde çevirebilir miyim?",
+      "expected": "Konut likiditesi düşüktür"
+    },
+    {
+      "question": "TÜFE'ye endeksli tahvil ne işe yarar?",
+      "expected": "Enflasyona endeksli tahviller"
+    }
+  ]
+}

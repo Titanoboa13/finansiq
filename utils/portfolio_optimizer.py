@@ -115,9 +115,14 @@ def get_asset_risk() -> dict:
     return risk
 
 
-def build_assumptions(risk: dict = None) -> dict:
-    """Beş varlığın beklenen getirisi, oynaklığı ve kovaryans matrisi."""
+def build_assumptions(risk: dict = None, policy_rate: float = None, assets: list = ASSETS) -> dict:
+    """Varlıkların beklenen getirisi, oynaklığı ve kovaryans matrisi.
+
+    policy_rate ve assets, backtest'te geçmişteki faizi vermek ve tahvili çıkarmak için kullanılır.
+    """
     risk = risk or get_asset_risk()
+    if policy_rate is None:
+        policy_rate = REFERENCE_DATA["tcmb_rate"]["value"]
 
     vol = np.array(risk["volatility"] + [ASSUMED_VOLATILITY[a] for a in ASSETS[3:]])
     corr = np.eye(len(ASSETS))
@@ -125,18 +130,21 @@ def build_assumptions(risk: dict = None) -> dict:
     for (a, b), value in ASSUMED_CORRELATION.items():
         i, j = ASSETS.index(a), ASSETS.index(b)
         corr[i, j] = corr[j, i] = value
+    keep = [ASSETS.index(a) for a in assets]
+    vol, corr = vol[keep], corr[np.ix_(keep, keep)]
     cov = corr * np.outer(vol, vol)
 
-    risk_free = REFERENCE_DATA["tcmb_rate"]["value"] / 100 * (1 - DEPOSIT_TAX)
-    neutral = np.full(len(ASSETS), 1 / len(ASSETS))
+    risk_free = policy_rate / 100 * (1 - DEPOSIT_TAX)
+    neutral = np.full(len(assets), 1 / len(assets))
     neutral_vol = np.sqrt(neutral @ cov @ neutral)
     expected = risk_free + MARKET_SHARPE * (cov @ neutral) / neutral_vol
-    expected[ASSETS.index("Devlet Tahvili")] = REFERENCE_DATA["bond_yield"]["value"] / 100 * (1 - BOND_TAX)
-    expected[ASSETS.index("Mevduat")] = risk_free
+    if "Devlet Tahvili" in assets:
+        expected[assets.index("Devlet Tahvili")] = REFERENCE_DATA["bond_yield"]["value"] / 100 * (1 - BOND_TAX)
+    expected[assets.index("Mevduat")] = risk_free
 
     return {
-        "expected_returns": {a: round(float(r), 4) for a, r in zip(ASSETS, expected)},
-        "volatility": {a: round(float(v), 4) for a, v in zip(ASSETS, vol)},
+        "expected_returns": {a: round(float(r), 4) for a, r in zip(assets, expected)},
+        "volatility": {a: round(float(v), 4) for a, v in zip(assets, vol)},
         "covariance": cov.tolist(),
         "risk_free": round(risk_free, 4),
         "months": risk["months"],
@@ -145,15 +153,16 @@ def build_assumptions(risk: dict = None) -> dict:
 
 
 def _portfolio_stats(weights: np.ndarray, assumptions: dict) -> tuple:
-    mu = np.array([assumptions["expected_returns"][a] for a in ASSETS])
+    mu = np.array(list(assumptions["expected_returns"].values()))
     cov = np.array(assumptions["covariance"])
     return float(weights @ mu), float(np.sqrt(weights @ cov @ weights))
 
 
 def _solve(assumptions: dict, max_volatility: float = None) -> np.ndarray:
     """max_volatility verilirse getiriyi en yükseğe, verilmezse riski en aza çıkarır."""
-    mu = np.array([assumptions["expected_returns"][a] for a in ASSETS])
+    mu = np.array(list(assumptions["expected_returns"].values()))
     cov = np.array(assumptions["covariance"])
+    count = len(mu)
     constraints = [{"type": "eq", "fun": lambda w: w.sum() - 1}]
     if max_volatility is None:
         # Ölçekleme, çözücünün küçük varyans değerlerinde erken durmasını önler.
@@ -163,8 +172,8 @@ def _solve(assumptions: dict, max_volatility: float = None) -> np.ndarray:
         constraints.append({"type": "ineq", "fun": lambda w: 100 * (max_volatility ** 2 - w @ cov @ w)})
 
     result = minimize(
-        objective, np.full(len(ASSETS), 1 / len(ASSETS)), method="SLSQP",
-        bounds=[(MIN_WEIGHT, MAX_WEIGHT)] * len(ASSETS), constraints=constraints,
+        objective, np.full(count, 1 / count), method="SLSQP",
+        bounds=[(MIN_WEIGHT, MAX_WEIGHT)] * count, constraints=constraints,
         options={"maxiter": 500, "ftol": 1e-10}
     )
     if not result.success:
@@ -188,7 +197,7 @@ def optimize_portfolio(risk_profile: str, assumptions: dict = None) -> dict:
     weights = _round_weights(_solve(assumptions, max(target, lowest_volatility * 1.001)))
     annual_return, volatility = _portfolio_stats(weights, assumptions)
     return {
-        "weights": {a: round(float(w), 2) for a, w in zip(ASSETS, weights)},
+        "weights": {a: round(float(w), 2) for a, w in zip(assumptions["expected_returns"], weights)},
         "annual_return": round(annual_return, 4),
         "volatility": round(volatility, 4),
         "sharpe": round((annual_return - assumptions["risk_free"]) / volatility, 2),

@@ -83,15 +83,15 @@ def _route_by_keywords(message: str) -> ChatRoute:
         return ChatRoute(route="portfolio")
     return ChatRoute(route="general")
 
-def _route_chat(state: WorkflowState) -> ChatRoute:
-    market_data = state.get("market_data") or {}
+def classify_message(message: str, market_data: dict) -> ChatRoute:
+    """Mesajı Gemini ile sınıflandırır; hata çağırana iletilir."""
     prompt = f"""
 Bir finans asistanının yönlendiricisisin. Kullanıcı mesajını tek bir uzmana yönlendir.
 
-- portfolio: kullanıcının kendi portföyü, yatırım dağılımı veya hedefine ulaşma olasılığı
+- portfolio: kullanıcının kendi portföyü, parasını hangi yatırıma ne kadar ayıracağı, birikiminin gelecekte ne kadar olacağı veya hedefine ulaşıp ulaşamayacağı
 - scenario: "X olursa portföyüm ne olur?" türü sayısal bir varsayım
 - expense: kullanıcının kendi harcamaları veya bütçesi
-- general: diğer her şey (genel finans bilgisi, piyasa, vergi, selamlaşma)
+- general: kullanıcının kendi hesaplarını gerektirmeyen her şey (genel finans bilgisi, piyasa, vergi, kripto, selamlaşma)
 
 scenario seçersen scenario_type ve scenario_value alanlarını da doldur:
 usd_increase (dolar yüzde artışı), bist_crash (borsa yüzde düşüşü), gold_increase (altın yüzde
@@ -100,19 +100,21 @@ Kullanıcı hedef fiyat verdiyse güncel fiyata göre yüzde değişimi hesapla.
 Güncel USD/TL: {market_data.get('usd_try', {}).get('value', '-')}, gram altın: {market_data.get('gold_gram_try', {}).get('value', '-')} TL, BIST100: {market_data.get('bist100', {}).get('value', '-')}, yıllık enflasyon: %{REFERENCE_DATA['inflation_rate']['value']}
 Tür veya sayı belirsizse ya da değişim bu türlerin tersi yönündeyse general seç.
 
-Kullanıcı mesajı: {state['message']}
+Kullanıcı mesajı: {message}
 """
-    try:
-        decision = generate_structured(prompt, ChatRoute)
-    except Exception:
-        logger.exception("Gemini yönlendirmesi başarısız; anahtar kelimeler kullanılıyor")
-        return _route_by_keywords(state["message"])
-
+    decision = generate_structured(prompt, ChatRoute)
     if decision.route == "scenario" and (
         decision.scenario_type is None or not decision.scenario_value or decision.scenario_value <= 0
     ):
         return ChatRoute(route="general")
     return decision
+
+def _route_chat(state: WorkflowState) -> ChatRoute:
+    try:
+        return classify_message(state["message"], state.get("market_data") or {})
+    except Exception:
+        logger.exception("Gemini yönlendirmesi başarısız; anahtar kelimeler kullanılıyor")
+        return _route_by_keywords(state["message"])
 
 def supervisor(state: WorkflowState) -> dict:
     if state["task"] != "chat":
