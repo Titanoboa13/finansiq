@@ -15,7 +15,7 @@ def detect_risk(message: str) -> bool:
     message_lower = message.lower()
     return any(kw in message_lower for kw in RISK_KEYWORDS)
 
-def get_risk_education_prompt(message: str, communication_level: str) -> str:
+def get_risk_education_prompt(message: str, communication_level: str, rag_context: str = "") -> str:
     if communication_level == 'basit':
         style = "çok sade Türkçeyle, teknik terim kullanmadan"
     else:
@@ -25,6 +25,9 @@ def get_risk_education_prompt(message: str, communication_level: str) -> str:
 Sen FinansIQ'nun finansal koç ve risk uzmanısın. {style} yaz.
 
 Kullanıcı şunu söyledi: "{message}"
+
+Finansal Bilgi Tabanı:
+{rag_context}
 
 Bu yüksek riskli bir finansal karar içeriyor.
 Kullanıcıyı eğit ve uyar. Şunları yap:
@@ -58,7 +61,7 @@ def run_chat_agent(
         style = "anlaşılır Türkçeyle"
 
     if is_risky:
-        prompt = get_risk_education_prompt(message, communication_level)
+        prompt = get_risk_education_prompt(message, communication_level, rag_context)
     else:
         history_text = ""
         if chat_history:
@@ -84,8 +87,9 @@ Güncel Piyasa:
 - USD/TL: {market_data.get('usd_try', {}).get('value', '-')}
 - Altın: {market_data.get('gold_gram_try', {}).get('value', '-')} TL/gram
 - BIST100: {market_data.get('bist100', {}).get('value', '-')}
-- TCMB Faiz: %{market_data.get('tcmb_rate', {}).get('value', '-')}
-- Enflasyon: %{market_data.get('inflation_rate', {}).get('value', '-')}
+- TCMB Faiz: %{market_data.get('tcmb_rate', {}).get('value', '-')} (son karar: {market_data.get('tcmb_rate', {}).get('as_of', '-')})
+- Yıllık Enflasyon: %{market_data.get('inflation_rate', {}).get('value', '-')} (dönem: {market_data.get('inflation_rate', {}).get('as_of', '-')})
+- FED Faizi (üst sınır): %{market_data.get('fed_rate', {}).get('value', '-')}
 
 Finansal Bilgi Tabanı:
 {rag_context}

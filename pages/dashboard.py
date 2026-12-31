@@ -94,18 +94,21 @@ def show_dashboard():
         st.warning(status_msg)
 
     st.markdown("### 📊 Canlı Piyasa")
-    col1, col2, col3, col4, col5, col6 = st.columns(6)
+    col1, col2, col3, col4, col5, col6, col7 = st.columns(7)
 
     metrics = [
-        (col1, "💵 USD/TL",     market_data['usd_try']['value'],        "₺"),
-        (col2, "💶 EUR/TL",     market_data['eur_try']['value'],        "₺"),
-        (col3, "🥇 Altın",      market_data['gold_gram_try']['value'],  "₺/gr"),
-        (col4, "📈 BIST100",    market_data['bist100']['value'],        ""),
-        (col5, "🏦 TCMB Faiz",  market_data['tcmb_rate']['value'],     "%"),
-        (col6, "🔥 Enflasyon",  market_data['inflation_rate']['value'], "%"),
+        (col1, "💵 USD/TL",     market_data['usd_try'],        "₺"),
+        (col2, "💶 EUR/TL",     market_data['eur_try'],        "₺"),
+        (col3, "🥇 Altın",      market_data['gold_gram_try'],  "₺/gr"),
+        (col4, "📈 BIST100",    market_data['bist100'],        ""),
+        (col5, "🏦 TCMB Faiz",  market_data['tcmb_rate'],      "%"),
+        (col6, "🔥 Enflasyon",  market_data['inflation_rate'], "%"),
+        (col7, "🏛️ FED Faiz",   market_data['fed_rate'],       "%"),
     ]
 
-    for col, label, value, unit in metrics:
+    for col, label, item, unit in metrics:
+        value = item['value']
+        as_of = item.get('as_of', '')
         with col:
             st.markdown(f"""
             <div class='metric-card'>
@@ -113,6 +116,7 @@ def show_dashboard():
                 <div class='value' style='font-size:1.05rem; color:#0D9488;'>
                     {value:,.2f} {unit}
                 </div>
+                <div style='font-size:0.65rem; color:#94A3B8; min-height:1rem;'>{as_of}</div>
             </div>
             """, unsafe_allow_html=True)
 

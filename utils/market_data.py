@@ -2,7 +2,7 @@ import yfinance as yf
 import requests
 import json
 from tenacity import retry, stop_after_attempt, wait_fixed
-from datetime import datetime
+from datetime import datetime, timedelta
 import pytz
 import sys
 import os
@@ -13,15 +13,23 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database.db import save_market_cache, get_market_cache
 
 # --- FALLBACK DEĞERLERİ (API çalışmazsa bunlar kullanılır) ---
+# Son güncelleme: 31.12.2026
 FALLBACK_DATA = {
-    "usd_try": 38.50,
-    "eur_try": 41.20,
-    "gold_gram_try": 3850.0,
-    "bist100": 9800.0,
-    "tcmb_rate": 46.0,
-    "inflation_rate": 65.0,
-    "fed_rate": 4.50,
+    "usd_try": 51.71,
+    "eur_try": 54.89,
+    "gold_gram_try": 5869.0,
+    "bist100": 11516.85,
+    "fed_rate": 4.25,
 }
+
+# --- SON AÇIKLANAN RESMİ DEĞERLER ---
+# Otomatik güncellenmez: her PPK kararı ve TÜİK açıklamasından sonra elle güncellenmeli.
+REFERENCE_DATA = {
+    "tcmb_rate": {"value": 36.0, "as_of": "10.12.2026"},
+    "inflation_rate": {"value": 30.08, "as_of": "Kasım 2026"},
+}
+
+FED_CACHE_HOURS = 6
 
 def _save_to_cache(key, value):
     try:
@@ -87,24 +95,23 @@ def get_bist100():
 
 # --- TCMB FAİZ ORANI ---
 def get_tcmb_rate():
-    def fetch():
-        url = "https://tcmb.gov.tr/kurlar/today.xml"
-        response = requests.get(url, timeout=5)
-        # TCMB XML'den faiz çekmek yerine sabit değer kullanıyoruz
-        # Gerçek projede TCMB API entegrasyonu yapılabilir
-        raise Exception("TCMB API direct fetch not implemented, using cache/fallback")
-    return _fetch_with_fallback("tcmb_rate", fetch)
+    return REFERENCE_DATA["tcmb_rate"]["value"], "reference"
 
-# --- ENFLASYON ---
+# --- ENFLASYON (yıllık TÜFE) ---
 def get_inflation_rate():
-    def fetch():
-        raise Exception("Using cache/fallback for inflation")
-    return _fetch_with_fallback("inflation_rate", fetch)
+    return REFERENCE_DATA["inflation_rate"]["value"], "reference"
 
-# --- FED FAİZ ORANI ---
+# --- FED FAİZ ORANI (hedef aralığın üst sınırı) ---
 def get_fed_rate():
+    cached_value, timestamp = _get_from_cache("fed_rate")
+    if cached_value and datetime.now(turkey_tz) - datetime.fromisoformat(timestamp) < timedelta(hours=FED_CACHE_HOURS):
+        return cached_value, "live"
+
     def fetch():
-        raise Exception("Using cache/fallback for FED rate")
+        url = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json"
+        response = requests.get(url, timeout=5)
+        response.raise_for_status()
+        return float(response.json()["refRates"][0]["targetRateTo"])
     return _fetch_with_fallback("fed_rate", fetch)
 
 # --- TÜM VERİLERİ TEK SEFERDE ÇEK ---
@@ -122,8 +129,8 @@ def get_all_market_data():
         "eur_try": {"value": eur, "source": eur_source},
         "gold_gram_try": {"value": gold, "source": gold_source},
         "bist100": {"value": bist, "source": bist_source},
-        "tcmb_rate": {"value": tcmb, "source": tcmb_source},
-        "inflation_rate": {"value": inflation, "source": inf_source},
+        "tcmb_rate": {"value": tcmb, "source": tcmb_source, "as_of": REFERENCE_DATA["tcmb_rate"]["as_of"]},
+        "inflation_rate": {"value": inflation, "source": inf_source, "as_of": REFERENCE_DATA["inflation_rate"]["as_of"]},
         "fed_rate": {"value": fed, "source": fed_source},
         "fetched_at": datetime.now(turkey_tz).strftime("%d.%m.%Y %H:%M")
     }
@@ -131,7 +138,7 @@ def get_all_market_data():
 
 def get_data_status_message(market_data):
     sources = [v['source'] for k, v in market_data.items() if isinstance(v, dict) and 'source' in v]
-    if all(s == "live" for s in sources):
+    if all(s in ("live", "reference") for s in sources):
         return None
     fallback_count = sum(1 for s in sources if s == "fallback")
     cache_count = sum(1 for s in sources if "cache" in str(s))

@@ -69,23 +69,23 @@ Eurobond: döviz cinsinden devlet tahvili, kur riskini azaltır.
 ## MEVDUAT VE FAİZ
 TL mevduat, bankalarda belirli süre için tutulan paradır.
 Mevduat faizi TCMB politika faizine paralel hareket eder.
-BDDK güvencesi kapsamında 250.000 TL'ye kadar mevduat güvence altındadır.
+Mevduat, Tasarruf Mevduatı Sigorta Fonu (TMSF) güvencesindedir. Sınır her banka için kişi başına uygulanır: 2026'da 1.200.000 TL, 1 Ocak 2027'den itibaren 1.600.000 TL.
 Enflasyonun altında kalan mevduat faizi reel kayba yol açar.
 Katılım bankası hesapları faizsiz alternatif sunar.
 
 ## KRİPTO PARA RİSKLERİ
 Kripto paralar yüksek volatiliteye sahip spekülatif yatırım araçlarıdır.
 Bitcoin, Ethereum gibi kripto paralar %80'e varan değer kayıpları yaşayabilir.
-Türkiye'de kripto para alım satımından elde edilen kazançlar vergilendirilmektedir.
+Kasım 2026 itibarıyla Türkiye'de kriptoya özgü bir gelir vergisi, stopaj veya işlem vergisi yürürlükte değildir. Sürekli ve organize alım satım ticari kazanç sayılabilir; güncel durum bir mali müşavire sorulmalıdır.
 Kripto yatırımı toplam portföyün %5-10'unu geçmemelidir.
 Merkezi olmayan yapısı hem avantaj hem risk taşır.
 
 ## VERGİ BİLGİSİ
-Hisse senedi alım satım kazancı: 2 yıldan uzun elde tutulursa vergiden muaf.
-Temettü geliri: %15 stopaj vergisine tabidir.
-Mevduat faizi: %10-15 stopaj vergisine tabidir.
-Altın alım satım kazancı: Belirli koşullarda vergiden muaf olabilir.
-Döviz alım satım kazancı: Beyan yükümlülüğü bulunmaktadır.
+Vergi kuralları sık değişir; işlem öncesinde banka, aracı kurum veya Gelir İdaresi Başkanlığı'ndan teyit edilmelidir.
+Hisse senedi alım satım kazancı: Borsa İstanbul'da işlem gören hisselerde bireysel yatırımcı için stopaj oranı 2026'da %0'dır.
+Temettü geliri: 2026'da şirket tarafından %15 stopaj kesilir.
+TL mevduat faizi stopajı (9 Temmuz 2025'ten itibaren açılan veya yenilenen hesaplar): 6 aya kadar vadede %17,5, 1 yıla kadar %15, 1 yıldan uzun vadede %10. Oranlar Cumhurbaşkanı kararıyla değişebilir.
+Altın ve döviz kazançları: Vergilendirme, yatırım aracına ve kazancın niteliğine göre değişir; güncel durum teyit edilmelidir.
 
 ## PORTFÖY YÖNETİMİ İLKELERİ
 Çeşitlendirme: Tek bir yatırım aracına bağlı kalmamak riski azaltır.

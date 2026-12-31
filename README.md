@@ -13,7 +13,7 @@ Hiçbir bankadan komisyon almaz. Yalnızca kullanıcının çıkarı için çal�
 ## 🚀 Özellikler
 
 - **Kişisel Profil ve Risk Analizi** — Finansal okuryazarlık testi ile kişiye özel risk profili
-- **Canlı Piyasa Verileri** — TCMB, FED, döviz, altın, BIST100 anlık takip
+- **Piyasa Verileri** — Döviz, altın, BIST100 ve FED faizi canlı; TCMB faizi ve enflasyon son açıklanan resmi değerlerle, tarihiyle birlikte
 - **Enflasyon Düzeltmeli Hedef** — Gerçekçi hedef hesaplama (bugünkü değil, gelecekteki fiyat)
 - **Portföy Önerisi** — Modern Portfolio Theory ile kişiye özel yatırım dağılımı
 - **Senaryo Laboratuvarı** — "Dolar 50 TL olursa?" gibi senaryoları simüle et
@@ -28,7 +28,7 @@ Hiçbir bankadan komisyon almaz. Yalnızca kullanıcının çıkarı için çal�
 - **Agent Framework:** LangGraph (5 Agent)
 - **RAG:** LangChain + ChromaDB
 - **Arayüz:** Streamlit
-- **Veri:** yfinance, TCMB API
+- **Veri:** yfinance, New York Fed API; TCMB faizi ve TÜİK enflasyonu sabit referans değer
 - **PDF:** ReportLab + Plotly + Kaleido
 - **Veritabanı:** SQLite
 
