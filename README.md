@@ -24,7 +24,7 @@ Hiçbir bankadan komisyon almaz. Yalnızca kullanıcının çıkarı için çal�
 
 ## 🤖 Teknik Mimari
 
-- **LLM:** Google Gemini 2.5 Flash
+- **LLM:** Google Gemini 3.5 Flash-Lite
 - **Agent Framework:** LangGraph (5 Agent)
 - **RAG:** LangChain + ChromaDB
 - **Arayüz:** Streamlit

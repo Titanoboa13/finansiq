@@ -1,3 +1,5 @@
+import hashlib
+import logging
 import os
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -6,6 +8,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import Chroma
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from utils.gemini_client import get_api_key
+
+logger = logging.getLogger(__name__)
+
+EMBEDDING_MODEL = "models/gemini-embedding-001"
 
 # --- FİNANSAL BİLGİ TABANI ---
 FINANCIAL_KNOWLEDGE_BASE = """
@@ -105,44 +111,55 @@ Sigorta: Hayat, sağlık ve kasko sigortaları finansal risklere karşı koruma 
 
 _vectorstore = None
 
-def get_vectorstore():
-    global _vectorstore
-    if _vectorstore is not None:
-        return _vectorstore
-
-    api_key = get_api_key()
-
+def _split_knowledge_base() -> list:
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=500,
         chunk_overlap=50,
         separators=["\n## ", "\n### ", "\n", " "]
     )
-    chunks = splitter.split_text(FINANCIAL_KNOWLEDGE_BASE)
+    return splitter.split_text(FINANCIAL_KNOWLEDGE_BASE)
+
+def get_vectorstore():
+    global _vectorstore
+    if _vectorstore is not None:
+        return _vectorstore
+
+    chunks = _split_knowledge_base()
+
+    # Koleksiyon adı model ve içeriğe bağlıdır: ikisinden biri değişirse yeni indeks
+    # oluşur, değişmezse diskteki indeks yeniden kullanılır.
+    fingerprint = hashlib.sha256("\x00".join([EMBEDDING_MODEL, *chunks]).encode("utf-8")).hexdigest()[:16]
 
     embeddings = GoogleGenerativeAIEmbeddings(
-        model="models/embedding-001",
-        google_api_key=api_key
+        model=EMBEDDING_MODEL,
+        google_api_key=get_api_key()
     )
 
     persist_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'chroma_db')
     os.makedirs(persist_dir, exist_ok=True)
 
-    _vectorstore = Chroma.from_texts(
-        texts=chunks,
-        embedding=embeddings,
+    store = Chroma(
+        collection_name=f"finansiq_kb_{fingerprint}",
+        embedding_function=embeddings,
         persist_directory=persist_dir
     )
 
+    # Sabit id'ler sayesinde yarım kalan bir indeksleme kopya üretmeden tamamlanır.
+    ids = [f"chunk-{i}" for i in range(len(chunks))]
+    if len(store.get(ids=ids, include=[])["ids"]) < len(ids):
+        store.add_texts(texts=chunks, ids=ids)
+
+    _vectorstore = store
     return _vectorstore
 
 def query_knowledge_base(query: str, k: int = 3) -> str:
+    """İlgili bilgi parçalarını döndürür; bilgi tabanına ulaşılamazsa boş metin döner."""
     try:
-        vectorstore = get_vectorstore()
-        docs = vectorstore.similarity_search(query, k=k)
-        context = "\n\n".join([doc.page_content for doc in docs])
-        return context
-    except Exception as e:
-        return "Finansal bilgi tabanına şu an ulaşılamıyor."
+        docs = get_vectorstore().similarity_search(query, k=k)
+    except Exception:
+        logger.exception("RAG sorgusu başarısız oldu; yanıt bilgi tabanı olmadan üretilecek.")
+        return ""
+    return "\n\n".join(doc.page_content for doc in docs)
 
 def get_rag_context(query: str) -> str:
     return query_knowledge_base(query)
