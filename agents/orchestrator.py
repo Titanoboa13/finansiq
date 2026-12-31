@@ -195,7 +195,7 @@ def _findings(state: WorkflowState) -> str:
         if state.get("expense_result"):
             analysis = state["expense_result"]["analysis"]
             lines += [
-                f"Toplam harcama {analysis['total_spent']:,.0f} TL, tasarruf oranı %{analysis['savings_rate']}",
+                f"{analysis['month']} toplam harcaması {analysis['total_spent']:,.0f} TL, tasarruf oranı %{analysis['savings_rate']}",
                 "Kategoriler: " + ", ".join(f"{k} {v:,.0f} TL" for k, v in analysis["category_totals"].items()),
             ]
             lines += [
@@ -289,7 +289,7 @@ def report_advisor_node(state: WorkflowState) -> dict:
     if state.get("expense_result"):
         analysis = state["expense_result"]["analysis"]
         expense_text = (
-            f"Toplam harcama {analysis['total_spent']:,.0f} TL, "
+            f"{analysis['month']} toplam harcaması {analysis['total_spent']:,.0f} TL, "
             f"aylık tasarruf potansiyeli {analysis['monthly_savings_potential']:,.0f} TL"
         )
 

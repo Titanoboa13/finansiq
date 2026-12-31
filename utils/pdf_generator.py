@@ -359,7 +359,7 @@ def generate_pdf_report(
 
     # --- HARCAMA ANALİZİ ---
     if expense_analysis and expense_analysis.get('category_totals'):
-        story.append(Paragraph("4. Harcama Analizi", style_heading))
+        story.append(Paragraph(f"4. Harcama Analizi ({expense_analysis['month']})", style_heading))
         story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor('#BDC3C7')))
         story.append(Spacer(1, 0.3*cm))
 

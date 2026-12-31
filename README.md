@@ -18,7 +18,7 @@ Hiçbir bankadan komisyon almaz. Yalnızca kullanıcının çıkarı için çal�
 - **Portföy Önerisi** — Modern Portfolio Theory ile risk profiline göre optimize edilen yatırım dağılımı
 - **Hedefe Ulaşma Olasılığı** — 10.000 senaryolu Monte Carlo simülasyonu
 - **Senaryo Laboratuvarı** — "Dolar 50 TL olursa?" gibi senaryoları simüle et
-- **Harcama Analizi** — CSV yükle veya manuel giriş ile harcama takibi
+- **Harcama Analizi** — Banka ekstresi (CSV) veya manuel giriş, otomatik kategori, gelir/gider ayrımı ve aylık harcama geçmişi
 - **Alarm Sistemi** — Ana sayfa açıldığında dolar, altın ve BIST'teki sert hareketleri ve faiz değişikliklerini kontrol edip uyarır (FED faizi canlı; TCMB faizi referans değer güncellenince)
 - **Finansal Asistan** — Soruyu ilgili uzman agent'a yönlendiren, RAG destekli Gemini sohbeti
 - **PDF Rapor** — Grafik ve analizleri içeren profesyonel rapor

@@ -1,11 +1,12 @@
 import os
+import re
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.gemini_client import safe_generate
 from utils.calculations import analyze_expenses
 from utils.rag_system import get_rag_context
-import pandas as pd
+from utils.expense_import import expenses_by_month, fold, month_label, read_statement
 
 EXPENSE_CATEGORIES = [
     "Market ve Gıda",
@@ -28,71 +29,42 @@ CATEGORY_KEYWORDS = {
     "Eğitim": ["kurs", "kitap", "okul", "üniversite", "dershane", "udemy", "eğitim", "öğrenim"],
 }
 
+def _matches(keyword: str, text: str) -> bool:
+    """Kısa kelimeler tam eşleşmeli: "su" kelimesi "sushi" içinde aranmaz."""
+    keyword = re.escape(fold(keyword))
+    if len(keyword) <= 3:
+        return re.search(rf"\b{keyword}\b", text) is not None
+    if len(keyword) == 4:
+        return re.search(rf"\b{keyword}", text) is not None
+    return keyword in text
+
 def categorize_expense(description: str) -> str:
-    description_lower = description.lower()
+    text = fold(description)
     for category, keywords in CATEGORY_KEYWORDS.items():
-        if any(kw in description_lower for kw in keywords):
+        if any(_matches(kw, text) for kw in keywords):
             return category
     return "Diğer"
 
-def parse_csv_expenses(csv_file) -> list:
-    try:
-        df = pd.read_csv(csv_file, encoding='utf-8')
-    except:
-        try:
-            df = pd.read_csv(csv_file, encoding='latin-1')
-        except:
-            return []
-
-    expenses = []
-    amount_col = None
-    desc_col = None
-    date_col = None
-
-    for col in df.columns:
-        col_lower = col.lower()
-        if any(kw in col_lower for kw in ['tutar', 'miktar', 'amount', 'fiyat', 'borc', 'borç']):
-            amount_col = col
-        if any(kw in col_lower for kw in ['açıklama', 'aciklama', 'description', 'islem', 'işlem', 'detay']):
-            desc_col = col
-        if any(kw in col_lower for kw in ['tarih', 'date', 'zaman']):
-            date_col = col
-
-    if amount_col is None and len(df.columns) >= 2:
-        amount_col = df.columns[1]
-    if desc_col is None and len(df.columns) >= 1:
-        desc_col = df.columns[0]
-
-    for _, row in df.iterrows():
-        try:
-            amount_raw = str(row[amount_col]).replace(',', '.').replace(' ', '').replace('₺', '').replace('TL', '')
-            amount = abs(float(amount_raw))
-            if amount <= 0:
-                continue
-            description = str(row[desc_col]) if desc_col else "Diğer"
-            date = str(row[date_col]) if date_col else ""
-            category = categorize_expense(description)
-            expenses.append({
-                "description": description,
-                "amount": amount,
-                "category": category,
-                "date": date
-            })
-        except:
-            continue
-
-    return expenses
+def parse_csv_expenses(csv_file) -> dict:
+    """Ekstreyi okur ve harcamaları kategorilere ayırır (bkz. read_statement)."""
+    statement = read_statement(csv_file.read())
+    for expense in statement["expenses"]:
+        expense["category"] = categorize_expense(expense["description"])
+    return statement
 
 def run_expense_agent(
     expenses: list,
     profile_data: dict,
     explain: bool = True
 ) -> dict:
+    """Verilen harcamalardan en son ayı analiz eder; gelir aylık olduğu için aylar toplanmaz."""
+    month, expenses = next(iter(expenses_by_month(expenses).items()))
 
     monthly_income = profile_data.get('monthly_income', 0)
     communication_level = profile_data.get('communication_level', 'orta')
 
     analysis = analyze_expenses(expenses, monthly_income)
+    analysis['month'] = month_label(month)
     if not explain:
         return {
             "analysis": analysis,
@@ -122,7 +94,7 @@ def run_expense_agent(
     prompt = f"""
 Sen FinansIQ'nun harcama analiz uzmanısın. {style} yaz.
 
-Kullanıcının Harcama Analizi:
+Kullanıcının {analysis['month']} Harcama Analizi:
 - Toplam harcama: {analysis['total_spent']:,.0f} TL
 - Aylık gelir: {monthly_income:,.0f} TL
 - Tasarruf oranı: %{analysis['savings_rate']}

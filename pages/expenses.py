@@ -5,9 +5,55 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pandas as pd
 import plotly.graph_objects as go
-from database.db import get_profile, save_expenses, get_expenses
+from database.db import add_expenses, delete_expenses, get_expenses, get_profile
 from agents.expense_agent import parse_csv_expenses, EXPENSE_CATEGORIES
 from agents.orchestrator import run_workflow
+from utils.expense_import import expenses_by_month, month_label, today
+
+def analyze_month(expenses, profile):
+    """Aynı veri için Gemini'yi her tıklamada yeniden çağırmaz."""
+    key = (tuple(e['id'] for e in expenses), profile.get('updated_at'), profile.get('monthly_income'))
+    cached = st.session_state.get('expense_analysis')
+    if not cached or cached['key'] != key:
+        result = run_workflow("expense", expenses=expenses, profile=profile)['expense_result']
+        cached = {'key': key, 'result': result}
+        st.session_state.expense_analysis = cached
+    return cached['result']
+
+def show_history(months):
+    """Ayların toplam harcamasını karşılaştırır."""
+    recent = list(reversed(list(months.items())[:12]))
+    totals = [sum(e['amount'] for e in items) for _, items in recent]
+    fig = go.Figure(data=[go.Bar(
+        x=[month_label(month) for month, _ in recent], y=totals,
+        marker_color='#0D9488', width=0.5,
+        text=[f'{t:,.0f} ₺' for t in totals], textposition='outside',
+        textfont=dict(color='#0F172A'), hovertemplate='%{x}: %{y:,.0f} ₺<extra></extra>'
+    )])
+    fig.update_layout(
+        height=280, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+        margin=dict(l=10, r=10, t=20, b=10),
+        xaxis=dict(type='category', tickfont=dict(color='#64748B'), automargin=True),
+        yaxis=dict(gridcolor='#E2E8F0', tickfont=dict(color='#64748B'), automargin=True,
+                   range=[0, max(totals) * 1.15])
+    )
+    st.markdown("### 📅 Aylara Göre Harcama")
+    st.plotly_chart(fig, use_container_width=True)
+
+def show_records(user_id, month, expenses):
+    with st.expander(f"🧾 {month_label(month)} kayıtları ({len(expenses)})"):
+        st.dataframe(
+            pd.DataFrame(expenses)[['date', 'description', 'category', 'amount']]
+            .rename(columns={'date': 'Tarih', 'description': 'Açıklama', 'category': 'Kategori', 'amount': 'Tutar (₺)'}),
+            use_container_width=True, hide_index=True
+        )
+        labels = {e['id']: f"{e['description']} - {e['amount']:,.2f} ₺ ({e['date'] or 'tarihsiz'})" for e in expenses}
+        selected = st.multiselect(
+            "Silinecek kayıtlar", list(labels), format_func=labels.get, key=f"delete_{month}"
+        )
+        if st.button("🗑️ Seçilenleri Sil", disabled=not selected, key=f"delete_btn_{month}"):
+            delete_expenses(user_id, selected)
+            st.rerun()
 
 def show_expenses():
     user_id = st.session_state.user['id']
@@ -27,6 +73,9 @@ def show_expenses():
     </div>
     """, unsafe_allow_html=True)
 
+    if 'expense_message' in st.session_state:
+        st.success(st.session_state.pop('expense_message'))
+
     tab1, tab2, tab3 = st.tabs(["📤 Veri Gir", "📊 Analiz", "💡 Öneriler"])
 
     with tab1:
@@ -39,7 +88,11 @@ def show_expenses():
         )
 
         if input_method == "📁 CSV Yükle":
-            st.info("CSV dosyanızda şu sütunlar olmalı: **Açıklama**, **Tutar**, **Tarih** (opsiyonel)")
+            st.info(
+                "CSV dosyanda **Açıklama** ve **Tutar** (veya **Borç** / **Alacak**) sütunları olmalı; **Tarih** önerilir. "
+                "Virgül veya noktalı virgülle ayrılmış dosyalar ve `1.234,56` biçimi desteklenir. "
+                "Gelirler harcamaya eklenmez, aynı ekstreyi yeniden yüklersen kayıtlar çiftlenmez."
+            )
 
             uploaded_file = st.file_uploader(
                 "Banka ekstrenizi yükleyin",
@@ -49,20 +102,35 @@ def show_expenses():
 
             if uploaded_file:
                 with st.spinner("CSV analiz ediliyor..."):
-                    expenses = parse_csv_expenses(uploaded_file)
+                    statement = parse_csv_expenses(uploaded_file)
+                expenses = statement['expenses']
 
                 if expenses:
-                    st.success(f"✅ {len(expenses)} harcama kaydı başarıyla okundu.")
+                    st.success(f"✅ {len(expenses)} harcama kaydı okundu.")
                     df = pd.DataFrame(expenses)
                     st.dataframe(df[['description', 'category', 'amount', 'date']].head(20), use_container_width=True)
 
+                    if statement['income']:
+                        with st.expander(f"💰 {len(statement['income'])} satır gelir veya iade sayıldı, eklenmeyecek"):
+                            st.dataframe(pd.DataFrame(statement['income']), use_container_width=True)
+                    if statement['unreadable']:
+                        st.warning(f"⚠️ {statement['unreadable']} satırın tutarı okunamadı ve atlandı.")
+                    undated = sum(1 for e in expenses if not e['date'])
+                    if undated:
+                        st.warning(f"⚠️ {undated} kaydın tarihi okunamadı; bugünün tarihiyle kaydedilecek.")
+
                     if st.button("💾 Kaydet ve Analiz Et", type="primary", use_container_width=True):
-                        save_expenses(user_id, expenses)
-                        st.session_state.expenses = expenses
-                        st.success("Harcamalar kaydedildi!")
+                        current_date = today().isoformat()
+                        added = add_expenses(
+                            user_id, [{**e, 'date': e['date'] or current_date} for e in expenses], skip_existing=True
+                        )
+                        skipped = len(expenses) - added
+                        st.session_state.expense_message = f"✅ {added} harcama eklendi." + (
+                            f" {skipped} kayıt zaten vardı, tekrar eklenmedi." if skipped else ""
+                        )
                         st.rerun()
                 else:
-                    st.error("CSV dosyası okunamadı. Lütfen format kontrolü yapın.")
+                    st.error("CSV dosyasında harcama bulunamadı. Lütfen sütun adlarını kontrol et.")
 
         else:
             st.markdown("#### Harcamalarını Manuel Gir")
@@ -71,13 +139,15 @@ def show_expenses():
                 st.session_state.manual_expenses = []
 
             with st.form("add_expense"):
-                col1, col2, col3 = st.columns(3)
+                col1, col2, col3, col4 = st.columns(4)
                 with col1:
                     desc = st.text_input("Açıklama", placeholder="Market alışverişi")
                 with col2:
                     amount = st.number_input("Tutar (₺)", min_value=0.0, step=10.0)
                 with col3:
                     category = st.selectbox("Kategori", EXPENSE_CATEGORIES)
+                with col4:
+                    day = st.date_input("Tarih", value=today(), max_value=today(), format="DD.MM.YYYY")
 
                 add_btn = st.form_submit_button("➕ Ekle", use_container_width=True)
 
@@ -86,14 +156,14 @@ def show_expenses():
                         'description': desc,
                         'amount': amount,
                         'category': category,
-                        'date': ''
+                        'date': day.isoformat()
                     })
                     st.rerun()
 
             if st.session_state.manual_expenses:
                 st.markdown(f"**{len(st.session_state.manual_expenses)} harcama eklendi:**")
                 df = pd.DataFrame(st.session_state.manual_expenses)
-                st.dataframe(df[['description', 'category', 'amount']], use_container_width=True)
+                st.dataframe(df[['date', 'description', 'category', 'amount']], use_container_width=True)
 
                 total = sum(e['amount'] for e in st.session_state.manual_expenses)
                 st.metric("Toplam", f"{total:,.0f} ₺")
@@ -101,26 +171,34 @@ def show_expenses():
                 col1, col2 = st.columns(2)
                 with col1:
                     if st.button("💾 Kaydet ve Analiz Et", type="primary", use_container_width=True):
-                        save_expenses(user_id, st.session_state.manual_expenses)
-                        st.session_state.expenses = st.session_state.manual_expenses
+                        added = add_expenses(user_id, st.session_state.manual_expenses)
                         st.session_state.manual_expenses = []
-                        st.success("Harcamalar kaydedildi!")
+                        st.session_state.expense_message = f"✅ {added} harcama eklendi."
                         st.rerun()
                 with col2:
                     if st.button("🗑️ Temizle", use_container_width=True):
                         st.session_state.manual_expenses = []
                         st.rerun()
 
+    months = expenses_by_month(get_expenses(user_id))
+
     with tab2:
-        expenses = get_expenses(user_id)
-
-        if not expenses:
+        if not months:
             st.info("Henüz harcama verisi yok. 'Veri Gir' sekmesinden harcamalarını ekle.")
-            return
+        else:
+            month = st.selectbox("Ay", list(months), format_func=month_label)
+            if month == today().strftime("%Y-%m"):
+                st.caption("Bu ay henüz bitmedi; tasarruf oranı ay sonuna kadar değişir.")
 
-        with st.spinner("📊 Harcamalar analiz ediliyor..."):
-            expense_result = run_workflow("expense", expenses=expenses, profile=profile)['expense_result']
+            with st.spinner("📊 Harcamalar analiz ediliyor..."):
+                expense_result = analyze_month(months[month], profile)
 
+    if not months:
+        with tab3:
+            st.info("Önce harcama verisi girmen gerekiyor.")
+        return
+
+    with tab2:
         analysis = expense_result['analysis']
 
         # Özet metrikler
@@ -222,16 +300,12 @@ def show_expenses():
                 </div>
                 """, unsafe_allow_html=True)
 
+        if len(months) > 1:
+            show_history(months)
+        show_records(user_id, month, months[month])
+
     with tab3:
-        expenses = get_expenses(user_id)
-        if not expenses:
-            st.info("Önce harcama verisi girmen gerekiyor.")
-            return
-
-        with st.spinner("🤖 Gemini tasarruf önerileri üretiyor..."):
-            expense_result = run_workflow("expense", expenses=expenses, profile=profile)['expense_result']
-
-        analysis = expense_result['analysis']
+        st.caption(f"{analysis['month']} harcamalarına göre")
 
         if analysis['annual_savings_potential'] > 0:
             st.markdown(f"""
@@ -250,7 +324,9 @@ def show_expenses():
             from utils.calculations import calculate_projection
             extra_projection = calculate_projection(
                 initial_savings=profile.get('total_savings', 0),
-                monthly_contribution=analysis['monthly_savings_potential'],
+                monthly_contribution=(
+                    st.session_state.portfolio_result['monthly_contribution'] + analysis['monthly_savings_potential']
+                ),
                 annual_return=st.session_state.portfolio_result['annual_return'],
                 years=profile.get('goal_years', 5)
             )

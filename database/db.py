@@ -172,16 +172,43 @@ def get_profile(user_id):
 
 # --- HARCAMA İŞLEMLERİ ---
 
-def save_expenses(user_id, expenses_list):
+def add_expenses(user_id, expenses_list, skip_existing=False):
+    """Harcamaları geçmişe ekler ve eklenen kayıt sayısını döndürür.
+
+    skip_existing: aynı ekstre yeniden yüklendiğinde kayıtlar çiftlenmez. Tarihi, açıklaması
+    ve tutarı aynı olan kayıtlar sayılır; dosyada fazladan bulunanlar eklenir.
+    """
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM expenses WHERE user_id = ?', (user_id,))
+    existing = {}
+    if skip_existing:
+        cursor.execute('SELECT date, description, amount FROM expenses WHERE user_id = ?', (user_id,))
+        for row in cursor.fetchall():
+            key = (row['date'], row['description'], round(row['amount'], 2))
+            existing[key] = existing.get(key, 0) + 1
+
+    added = 0
     for exp in expenses_list:
+        key = (exp.get('date', ''), exp.get('description', ''), round(exp['amount'], 2))
+        if existing.get(key, 0) > 0:
+            existing[key] -= 1
+            continue
         cursor.execute('''
             INSERT INTO expenses (user_id, category, amount, description, date)
             VALUES (?, ?, ?, ?, ?)
-        ''', (user_id, exp.get('category'), exp.get('amount'),
+        ''', (user_id, exp.get('category'), exp['amount'],
               exp.get('description', ''), exp.get('date', '')))
+        added += 1
+    conn.commit()
+    conn.close()
+    return added
+
+def delete_expenses(user_id, expense_ids):
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.executemany(
+        'DELETE FROM expenses WHERE user_id = ? AND id = ?', [(user_id, i) for i in expense_ids]
+    )
     conn.commit()
     conn.close()
 
