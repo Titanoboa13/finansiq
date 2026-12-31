@@ -1,10 +1,16 @@
+import logging
 import os
 import time
+
+import httpx
 from google import genai
-from google.genai import types
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from google.genai import errors, types
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_fixed
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+REQUEST_TIMEOUT_MS = 30_000
+
+logger = logging.getLogger(__name__)
 
 _cache: dict[str, tuple[str, float]] = {}
 
@@ -15,18 +21,31 @@ def get_api_key():
     except Exception:
         return os.getenv("GEMINI_API_KEY", "")
 
-def is_rate_limit_error(exception):
-    return "429" in str(exception) or "RESOURCE_EXHAUSTED" in str(exception)
+def is_rate_limit_error(exception) -> bool:
+    return isinstance(exception, errors.APIError) and exception.code == 429
+
+def is_temporary_error(exception) -> bool:
+    """Yeniden denemenin işe yarayabileceği hatalar; geçersiz anahtar gibi hatalar hemen iletilir."""
+    if isinstance(exception, errors.APIError):
+        return exception.code in (429, 500, 502, 503, 504)
+    return isinstance(exception, httpx.ConnectError)
+
+def _retry_wait(retry_state) -> int:
+    """Kota aşımında 10 sn, diğer geçici hatalarda önce 2 sonra 4 sn bekler."""
+    if is_rate_limit_error(retry_state.outcome.exception()):
+        return 10
+    return 2 ** retry_state.attempt_number
 
 @retry(
-    stop=stop_after_attempt(2),
-    wait=wait_exponential(multiplier=1, min=30, max=120),
-    retry=retry_if_exception_type(Exception),
+    stop=stop_after_attempt(3),
+    wait=_retry_wait,
+    retry=retry_if_exception(is_temporary_error),
     reraise=True
 )
 def generate_with_retry(prompt: str, model: str = DEFAULT_MODEL) -> str:
-    api_key = get_api_key()
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(
+        api_key=get_api_key(), http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS)
+    )
     response = client.models.generate_content(
         model=model,
         contents=prompt
@@ -46,19 +65,21 @@ def safe_generate(prompt: str, fallback: str = "", model: str = DEFAULT_MODEL) -
         _cache[prompt] = (result, time.time())
         return result
     except Exception as e:
-        error_str = str(e)
-        if "429" in error_str or "RESOURCE_EXHAUSTED" in error_str:
-            time.sleep(30)
-            try:
-                result = generate_with_retry(prompt, model)
-                _cache[prompt] = (result, time.time())
-                return result
-            except:
-                return fallback if fallback else "⏳ Gemini şu an meşgul, lütfen birkaç saniye bekleyip tekrar deneyin."
-        return fallback if fallback else f"Yanıt üretilemiyor: {error_str[:100]}"
+        logger.warning("Gemini yanıtı alınamadı: %s", type(e).__name__)
+        if fallback:
+            return fallback
+        if is_temporary_error(e):
+            return "⏳ Gemini şu an meşgul, lütfen birkaç saniye bekleyip tekrar deneyin."
+        return f"Yanıt üretilemiyor: {str(e)[:100]}"
 
+@retry(
+    stop=stop_after_attempt(2),
+    wait=wait_fixed(2),
+    retry=retry_if_exception(is_temporary_error),
+    reraise=True
+)
 def generate_structured(prompt: str, schema, model: str = DEFAULT_MODEL):
-    """Yanıtı verilen Pydantic şemasıyla döndürür. Beklemeden tek deneme yapar; hata çağırana iletilir."""
+    """Yanıtı verilen Pydantic şemasıyla döndürür. Geçici hatada bir kez daha dener; hata çağırana iletilir."""
     client = genai.Client(api_key=get_api_key(), http_options=types.HttpOptions(timeout=10_000))
     response = client.models.generate_content(
         model=model,

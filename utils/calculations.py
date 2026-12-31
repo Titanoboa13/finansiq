@@ -16,8 +16,10 @@ SIMULATION_SEED = 42
 def get_annual_inflation() -> float:
     return REFERENCE_DATA["inflation_rate"]["value"] / 100
 
-def calculate_real_goal_amount(current_amount: float, goal_type: str, years: int) -> dict:
-    rate = get_annual_inflation()
+def calculate_real_goal_amount(
+    current_amount: float, goal_type: str, years: int, inflation: float = None
+) -> dict:
+    rate = get_annual_inflation() if inflation is None else inflation
     multiplier = (1 + rate) ** years
     return {
         "current_amount": current_amount,
@@ -28,20 +30,22 @@ def calculate_real_goal_amount(current_amount: float, goal_type: str, years: int
         "multiplier": round(multiplier, 2)
     }
 
-def _monthly_contributions(monthly_contribution: float, years: int) -> np.ndarray:
+def _monthly_contributions(monthly_contribution: float, years: int, inflation: float = None) -> np.ndarray:
     """Aylık katkılar: gelir gibi tasarrufun da her yıl enflasyon kadar arttığı varsayılır."""
-    growth = (1 + get_annual_inflation()) ** np.arange(years)
+    rate = get_annual_inflation() if inflation is None else inflation
+    growth = (1 + rate) ** np.arange(years)
     return np.repeat(monthly_contribution * growth, 12)
 
 def calculate_projection(
     initial_savings: float,
     monthly_contribution: float,
     annual_return: float,
-    years: int
+    years: int,
+    inflation: float = None
 ) -> dict:
     """Her yıl tam beklenen getiri elde edilirse birikimin seyri."""
     monthly_return = (1 + annual_return) ** (1 / 12) - 1
-    contributions = _monthly_contributions(monthly_contribution, years)
+    contributions = _monthly_contributions(monthly_contribution, years, inflation)
     projection_by_year = []
     current_value = initial_savings
 
@@ -66,7 +70,8 @@ def simulate_goal(
     real_goal_amount: float,
     annual_return: float,
     annual_volatility: float,
-    years: int
+    years: int,
+    inflation: float = None
 ) -> dict:
     """Monte Carlo: hedefe ulaşan senaryoların oranı ve yıllara göre olası aralık.
 
@@ -81,7 +86,7 @@ def simulate_goal(
     values = np.full(SIMULATION_COUNT, float(initial_savings))
     range_by_year = []
 
-    for month, contribution in enumerate(_monthly_contributions(monthly_contribution, years), 1):
+    for month, contribution in enumerate(_monthly_contributions(monthly_contribution, years, inflation), 1):
         values = values * np.exp(rng.normal(monthly_mean, monthly_std, SIMULATION_COUNT)) + contribution
         if month % 12 == 0:
             low, median, high = np.percentile(values, [10, 50, 90])
@@ -94,11 +99,11 @@ def simulate_goal(
 
     success_rate = float((values >= real_goal_amount).mean() * 100)
     projected_value = calculate_projection(
-        initial_savings, monthly_contribution, annual_return, years
+        initial_savings, monthly_contribution, annual_return, years, inflation
     )["final_value"]
     shortage = max(0, real_goal_amount - projected_value)
     # Ayda 1 TL ek katkının vade sonundaki değeri
-    value_per_extra_lira = calculate_projection(0, 1, annual_return, years)["final_value"]
+    value_per_extra_lira = calculate_projection(0, 1, annual_return, years, inflation)["final_value"]
 
     return {
         # Model belirsizliği nedeniyle hiçbir sonuç kesin (%0 veya %100) gösterilmez.
@@ -122,6 +127,7 @@ def apply_scenario(
 ) -> dict:
     modified_returns = expected_returns.copy()
     instant_multiplier = 1.0
+    inflation = get_annual_inflation()
 
     if scenario_type == "usd_increase":
         usd_weight = base_portfolio.get("Dolar/Euro", 0)
@@ -141,9 +147,11 @@ def apply_scenario(
         instant_multiplier = 1.0 - (bist_weight * crash_rate)
 
     elif scenario_type == "inflation_drop":
-        modified_returns["Mevduat"] = max(0.10, modified_returns["Mevduat"] - scenario_value / 100 * 0.5)
-        modified_returns["Devlet Tahvili"] = modified_returns["Devlet Tahvili"] + scenario_value / 100 * 0.1
-        modified_returns["BIST Hisseleri"] = modified_returns["BIST Hisseleri"] + scenario_value / 100 * 0.15
+        # Varsayım: TL faizi enflasyonla aynı puanda düşer. Bütün beklenen getiriler bu faizin
+        # üzerine kurulu olduğu için hepsi birlikte düşer.
+        drop = min(scenario_value / 100, inflation)
+        inflation -= drop
+        modified_returns = {a: r - drop for a, r in modified_returns.items()}
 
     elif scenario_type == "gold_increase":
         gold_weight = base_portfolio.get("Altın", 0)
@@ -163,7 +171,8 @@ def apply_scenario(
         initial_savings=shocked_savings,
         monthly_contribution=monthly_contribution,
         annual_return=scenario_return,
-        years=years
+        years=years,
+        inflation=inflation
     )
 
     return {
@@ -172,6 +181,7 @@ def apply_scenario(
         "shocked_savings": round(shocked_savings, 2),
         "monthly_contribution": monthly_contribution,
         "modified_annual_return": round(scenario_return, 4),
+        "inflation_rate": inflation,
         "final_value": projection["final_value"],
         "projection_by_year": projection["projection_by_year"]
     }

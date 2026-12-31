@@ -1,6 +1,7 @@
 import os
 import sys
 import io
+import logging
 import urllib.request
 from datetime import datetime
 import pytz
@@ -86,6 +87,8 @@ def _register_fonts():
 FONT_REGULAR, FONT_BOLD, FONT_ITALIC = _register_fonts()
 
 
+logger = logging.getLogger(__name__)
+
 def fig_to_image(fig, width=400, height=300):
     try:
         img_bytes = fig.to_image(format="png", width=width, height=height)
@@ -93,6 +96,7 @@ def fig_to_image(fig, width=400, height=300):
         buf.seek(0)
         return buf
     except Exception:
+        logger.exception("PDF grafiği üretilemedi")
         return None
 
 def create_portfolio_pie_chart(portfolio: dict):
@@ -183,7 +187,8 @@ def generate_pdf_report(
     gemini_advice: str,
     expected_returns: dict,
     output_path: str = None
-) -> bytes:
+) -> tuple:
+    """(PDF içeriği, üretilemeyen grafiklerin adları) döndürür."""
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -297,20 +302,26 @@ def generate_pdf_report(
     story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor('#BDC3C7')))
     story.append(Spacer(1, 0.3*cm))
 
-    try:
-        pie_fig = go.Figure(data=[go.Pie(
-            labels=list(portfolio.keys()),
-            values=list(portfolio.values()),
-            hole=0.3,
-            # Streamlit'in varsayılan şablonu PDF'te siyah çıktığı için renkler açıkça verilir
-            marker=dict(colors=['#0D9488', '#0EA5E9', '#7C3AED', '#F59E0B', '#EF4444'],
-                        line=dict(color='#FFFFFF', width=2)),
-        )])
-        pie_fig.update_layout(width=400, height=300, margin=dict(l=20, r=20, t=20, b=20))
-        pie_img_bytes = pie_fig.to_image(format="png")
-        story.append(Image(io.BytesIO(pie_img_bytes), width=300, height=225))
-    except Exception:
-        pass
+    missing_charts = []
+
+    def add_chart(fig, name, image_size, display_size):
+        image = fig_to_image(fig, *image_size)
+        if image:
+            story.append(Image(image, *display_size))
+        else:
+            missing_charts.append(name)
+            story.append(Paragraph(f"{name} grafiği oluşturulamadı.", style_body))
+
+    pie_fig = go.Figure(data=[go.Pie(
+        labels=list(portfolio.keys()),
+        values=list(portfolio.values()),
+        hole=0.3,
+        # Streamlit'in varsayılan şablonu PDF'te siyah çıktığı için renkler açıkça verilir
+        marker=dict(colors=['#0D9488', '#0EA5E9', '#7C3AED', '#F59E0B', '#EF4444'],
+                    line=dict(color='#FFFFFF', width=2)),
+    )])
+    pie_fig.update_layout(margin=dict(l=20, r=20, t=20, b=20))
+    add_chart(pie_fig, "Portföy dağılımı", (400, 300), (300, 225))
     story.append(Spacer(1, 0.5*cm))
 
     portfolio_table_data = [['Yatırım Aracı', 'Ağırlık', 'Tahmini Yıllık Getiri']]
@@ -352,9 +363,7 @@ def generate_pdf_report(
 
     if projection_data:
         proj_fig = create_projection_chart(projection_data, real_goal, goal)
-        proj_img = fig_to_image(proj_fig, width=550, height=300)
-        if proj_img:
-            story.append(Image(proj_img, width=15*cm, height=8*cm))
+        add_chart(proj_fig, "Birikim projeksiyonu", (550, 300), (15*cm, 8*cm))
     story.append(Spacer(1, 0.8*cm))
 
     # --- HARCAMA ANALİZİ ---
@@ -364,9 +373,7 @@ def generate_pdf_report(
         story.append(Spacer(1, 0.3*cm))
 
         exp_fig = create_expense_bar_chart(expense_analysis['category_totals'])
-        exp_img = fig_to_image(exp_fig, width=550, height=300)
-        if exp_img:
-            story.append(Image(exp_img, width=15*cm, height=8*cm))
+        add_chart(exp_fig, "Harcama", (550, 300), (15*cm, 8*cm))
 
         if expense_analysis.get('monthly_savings_potential', 0) > 0:
             story.append(Paragraph(
@@ -414,4 +421,4 @@ def generate_pdf_report(
         with open(output_path, 'wb') as f:
             f.write(pdf_bytes)
 
-    return pdf_bytes
+    return pdf_bytes, missing_charts

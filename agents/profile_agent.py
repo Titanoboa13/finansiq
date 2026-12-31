@@ -107,6 +107,96 @@ LITERACY_QUESTIONS = [
     }
 ]
 
+TOLERANCE_QUESTIONS = [
+    {
+        "id": 1,
+        "question": "Yatırımın bir ayda %20 değer kaybetti. Ne yaparsın?",
+        "options": [
+            "A) Daha fazla kaybetmemek için hepsini satarım",
+            "B) Bir kısmını satarım",
+            "C) Beklerim, planımı değiştirmem",
+            "D) Fiyat düştüğü için biraz daha alırım"
+        ]
+    },
+    {
+        "id": 2,
+        "question": "100.000 TL'yi bir yıllığına yatıracaksın. Hangisini seçersin?",
+        "options": [
+            "A) Kaybetme ihtimali yok, en fazla 30.000 TL kazanç",
+            "B) En kötü 5.000 TL kayıp, en iyi 45.000 TL kazanç",
+            "C) En kötü 15.000 TL kayıp, en iyi 65.000 TL kazanç",
+            "D) En kötü 30.000 TL kayıp, en iyi 100.000 TL kazanç"
+        ]
+    },
+    {
+        "id": 3,
+        "question": "Yatırımının değeri bir yıl boyunca aldığın fiyatın altında kalsa ne hissedersin?",
+        "options": [
+            "A) Çok rahatsız olurum, uykum kaçar",
+            "B) Endişelenirim, sık sık kontrol ederim",
+            "C) Hoşuma gitmez ama katlanabilirim",
+            "D) Uzun vadede normal karşılarım"
+        ]
+    }
+]
+
+RISK_LEVELS = ["Muhafazakâr", "Dengeli", "Agresif"]
+
+def _points(value: float, limits: tuple) -> int:
+    """Değerin geçtiği sınır sayısı (0-3)."""
+    return sum(value >= limit for limit in limits)
+
+def _risk_level(points: list) -> int:
+    """0-3 arası puanların ortalamasını risk seviyesine çevirir (0: düşük, 2: yüksek)."""
+    average = sum(points) / len(points)
+    return 0 if average < 1 else 1 if average < 2.5 else 2
+
+def calculate_risk_profile(tolerance_answers: dict, literacy_score: int, profile_data: dict, age: int = None) -> dict:
+    """Risk profili, almak istenen risk (tolerans) ile alınabilecek riskin (kapasite) düşüğüdür.
+
+    Tolerans cevaplardan; kapasite vade, yaş, tasarruf oranı ve birikimin kaç aylık gideri
+    karşıladığından hesaplanır.
+    """
+    tolerance = _risk_level(["ABCD".index(tolerance_answers[str(q["id"])]) for q in TOLERANCE_QUESTIONS])
+
+    income = profile_data.get('monthly_income') or 0
+    expenses = profile_data.get('monthly_expenses') or 0
+    savings = profile_data.get('total_savings') or 0
+    years = profile_data.get('goal_years') or 0
+    saving_rate = (income - expenses) / income if income > 0 else 0
+    cushion_months = savings / expenses if expenses > 0 else (12 if savings > 0 else 0)
+
+    capacity_points = [
+        _points(years, (3, 5, 10)),
+        _points(saving_rate, (0.05, 0.20, 0.35)),
+        _points(cushion_months, (3, 6, 12)),
+    ]
+    if age:
+        capacity_points.append(3 - _points(age, (35, 50, 60)))
+    capacity = _risk_level(capacity_points)
+
+    level = min(tolerance, capacity)
+    if tolerance < capacity:
+        reasons = ["Mali durumun daha fazla riske izin veriyor; ama cevapların daha az risk istediğini gösteriyor."]
+    elif capacity < tolerance:
+        reasons = ["Daha fazla riske açıksın; ama vade, yaş ve mali durumun birlikte daha az risk öneriyor."]
+    else:
+        reasons = ["Almak istediğin risk ile mali durumunun izin verdiği risk aynı seviyede."]
+
+    if years <= 2 and level > 0:
+        level = 0
+        reasons.append("Hedefine 2 yıl veya daha az kaldığı için kayıpları telafi edecek zaman yok.")
+    if literacy_score <= 3 and level > 1:
+        level = 1
+        reasons.append("Okuryazarlık skorun düşük olduğu için yüksek riskli profil önerilmedi.")
+
+    return {
+        "risk_profile": RISK_LEVELS[level],
+        "tolerance": RISK_LEVELS[tolerance],
+        "capacity": RISK_LEVELS[capacity],
+        "reasons": reasons,
+    }
+
 def calculate_literacy_score(answers: dict) -> dict:
     correct_count = 0
     results = []
@@ -128,15 +218,12 @@ def calculate_literacy_score(answers: dict) -> dict:
 
     score = correct_count
     if score <= 3:
-        risk_profile = "Muhafazakâr"
         communication_level = "basit"
         level_desc = "Başlangıç"
     elif score <= 6:
-        risk_profile = "Dengeli"
         communication_level = "orta"
         level_desc = "Orta"
     else:
-        risk_profile = "Agresif"
         communication_level = "teknik"
         level_desc = "İleri"
 
@@ -144,7 +231,6 @@ def calculate_literacy_score(answers: dict) -> dict:
         "score": score,
         "total": len(LITERACY_QUESTIONS),
         "correct_count": correct_count,
-        "risk_profile": risk_profile,
         "communication_level": communication_level,
         "level_description": level_desc,
         "results": results
@@ -162,7 +248,7 @@ def get_profile_summary_prompt(profile_data: dict, communication_level: str) -> 
 Sen FinansIQ'nun finansal danışmanısın. Kullanıcının profilini {style} değerlendir.
 
 Kullanıcı Profili:
-- Risk Profili: {profile_data.get('risk_profile')}
+- Risk Profili: {profile_data.get('risk_profile')} ({' '.join(profile_data.get('risk_reasons', []))})
 - Finansal Okuryazarlık: {profile_data.get('literacy_score')}/10
 - Aylık Gelir: {profile_data.get('monthly_income', 0):,.0f} TL
 - Aylık Gider: {profile_data.get('monthly_expenses', 0):,.0f} TL

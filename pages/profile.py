@@ -4,7 +4,9 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from database.db import save_profile, get_profile
-from agents.profile_agent import LITERACY_QUESTIONS, calculate_literacy_score
+from agents.profile_agent import (
+    LITERACY_QUESTIONS, TOLERANCE_QUESTIONS, calculate_literacy_score, calculate_risk_profile
+)
 from agents.orchestrator import run_workflow
 
 def show_profile():
@@ -28,7 +30,7 @@ def show_profile():
         st.session_state.financial_info = {}
 
     # --- İLERLEME ÇUBUĞU ---
-    steps = ["Finansal Bilgiler", "Okuryazarlık Testi", "Sonuç"]
+    steps = ["Finansal Bilgiler", "Risk ve Bilgi Testi", "Sonuç"]
     progress = (st.session_state.profile_step - 1) / (len(steps) - 1)
     st.progress(progress)
 
@@ -122,12 +124,18 @@ def show_profile():
             else:
                 st.error("Lütfen aylık gelir ve hedef tutarını girin.")
 
-    # --- ADIM 2: OKURYAZARLIK TESTİ ---
+    # --- ADIM 2: RİSK VE OKURYAZARLIK TESTİ ---
     elif st.session_state.profile_step == 2:
-        st.markdown("### 📚 Finansal Okuryazarlık Testi")
-        st.info("Bu test sana en uygun yatırım profilini belirlemek için kullanılır. Doğru/yanlış cevap önemli değil, dürüst ol.")
-
         with st.form("literacy_test"):
+            st.markdown("### ⚖️ Risk Toleransın")
+            st.info("Bu soruların doğru cevabı yok. Risk profilin; cevapların, yaşın, gelirin, birikimin ve hedef sürenle birlikte hesaplanır.")
+            tolerance_answers = {}
+            for q in TOLERANCE_QUESTIONS:
+                choice = st.radio(f"**{q['question']}**", q['options'], index=None, key=f"tol_{q['id']}")
+                tolerance_answers[str(q['id'])] = choice[0] if choice else ""
+
+            st.markdown("### 📚 Finansal Okuryazarlık Testi")
+            st.info("Bu bölüm, anlatım dilini sana göre ayarlar. Bilmediğin soruda tahmin yürütmen sorun değil.")
             answers = {}
             for i, q in enumerate(LITERACY_QUESTIONS):
                 st.markdown(f"**{i+1}. {q['question']}**")
@@ -152,9 +160,15 @@ def show_profile():
                 st.session_state.profile_step = 1
                 st.rerun()
 
-            if submit:
+            if submit and not all(tolerance_answers.values()):
+                st.error("Lütfen risk toleransı sorularının hepsini cevapla.")
+            elif submit:
                 st.session_state.literacy_answers = answers
                 result = calculate_literacy_score(answers)
+                result.update(calculate_risk_profile(
+                    tolerance_answers, result['score'], st.session_state.financial_info,
+                    st.session_state.user.get('age')
+                ))
                 st.session_state.literacy_result = result
                 st.session_state.profile_step = 3
                 st.rerun()
@@ -200,6 +214,12 @@ def show_profile():
             </div>
             """, unsafe_allow_html=True)
 
+        st.info(
+            f"**Neden {result['risk_profile']}?** İstediğin risk: {result['tolerance']}. "
+            f"Yaş, vade, tasarruf ve birikimine göre alabileceğin risk: {result['capacity']}. "
+            + " ".join(result['reasons'])
+        )
+
         st.markdown("---")
 
         with st.expander("📋 Test Sonuçlarını Gör"):
@@ -213,6 +233,7 @@ def show_profile():
         profile_data = {
             **financial_info,
             'risk_profile': result['risk_profile'],
+            'risk_reasons': result['reasons'],
             'literacy_score': result['score'],
             'communication_level': result['communication_level'],
         }

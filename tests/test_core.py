@@ -138,7 +138,7 @@ class WorkflowTest(unittest.TestCase):
             result["trace"],
             ["Supervisor", "Portföy Agent", "Senaryo Agent", "Bilgi Tabanı", "Danışman"]
         )
-        self.assertEqual(result["scenario_value"], 50)  # Senaryo Lab üst sınırı
+        self.assertEqual(result["scenario_value"], 100)  # Senaryo Lab üst sınırı
         self.assertEqual(len(self.prompts), 1)
         self.assertIn("Dolar Artışı", self.prompts[0])
 

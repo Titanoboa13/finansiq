@@ -12,12 +12,12 @@ Hiçbir bankadan komisyon almaz. Yalnızca kullanıcının çıkarı için çal�
 
 ## 🚀 Özellikler
 
-- **Kişisel Profil ve Risk Analizi** — Finansal okuryazarlık testi ile kişiye özel risk profili
+- **Kişisel Profil ve Risk Analizi** — Risk toleransı, yaş, gelir, birikim, vade ve finansal okuryazarlığa göre kişiye özel risk profili
 - **Piyasa Verileri** — Döviz, altın, BIST100 ve FED faizi canlı; TCMB faizi ve enflasyon son açıklanan resmi değerlerle, tarihiyle birlikte
 - **Enflasyon Düzeltmeli Hedef** — Gerçekçi hedef hesaplama (bugünkü değil, gelecekteki fiyat)
 - **Portföy Önerisi** — Modern Portfolio Theory ile risk profiline göre optimize edilen yatırım dağılımı
 - **Hedefe Ulaşma Olasılığı** — 10.000 senaryolu Monte Carlo simülasyonu
-- **Senaryo Laboratuvarı** — "Dolar 50 TL olursa?" gibi senaryoları simüle et
+- **Senaryo Laboratuvarı** — "Dolar 60 TL olursa?" gibi senaryoları simüle et; hedef kuru kendin gir
 - **Harcama Analizi** — Banka ekstresi (CSV) veya manuel giriş, otomatik kategori, gelir/gider ayrımı ve aylık harcama geçmişi
 - **Alarm Sistemi** — Ana sayfa açıldığında dolar, altın ve BIST'teki sert hareketleri ve faiz değişikliklerini kontrol edip uyarır (FED faizi canlı; TCMB faizi referans değer güncellenince)
 - **Finansal Asistan** — Soruyu ilgili uzman agent'a yönlendiren, RAG destekli Gemini sohbeti
@@ -55,6 +55,10 @@ graph LR
     B -- riskli soru --> K[Risk Koçu]
 ```
 
+### Risk profili nasıl belirleniyor?
+
+Risk profili, kullanıcının **almak istediği** risk (tolerans soruları) ile **alabileceği** riskin (vade, yaş, tasarruf oranı, birikimin kaç aylık gideri karşıladığı) düşüğüdür. Hedefe 2 yıl veya daha az kaldıysa profil her zaman Muhafazakâr olur.
+
 ### Portföy nasıl hesaplanıyor?
 
 1. **Risk:** Altın, döviz ve BIST'in oynaklığı ve korelasyonu 10 yıllık gerçek fiyatlardan hesaplanır.
@@ -62,7 +66,7 @@ graph LR
 3. **Optimizasyon:** Risk profilinin oynaklık sınırı (%6, %11, %17) içinde beklenen getirisi en yüksek dağılım bulunur. Her varlığın ağırlığı %5-50 arasındadır.
 4. **Hedef olasılığı:** 10.000 olası birikim yolu simüle edilir.
 
-**Varsayımlar:** Mevduat ve tahvilin oynaklığı ile korelasyonları, risk primi ve vergi oranları varsayımdır. Enflasyon ve faiz vade boyunca sabit, aylık tasarrufun ise her yıl enflasyon kadar arttığı kabul edilir. Sonuçlar yatırım tavsiyesi değildir.
+**Varsayımlar:** Mevduat ve tahvilin oynaklığı ile korelasyonları, risk primi ve vergi oranları varsayımdır. Enflasyon ve faiz vade boyunca sabit, aylık tasarrufun ise her yıl enflasyon kadar arttığı kabul edilir. Enflasyon düşüşü senaryosunda faizlerin ve beklenen getirilerin enflasyonla aynı puanda düştüğü varsayılır. Sonuçlar yatırım tavsiyesi değildir.
 
 ## 🏗️ Kurulum
 

@@ -36,8 +36,8 @@ TARGET_VOLATILITY = {"Muhafazakâr": 0.06, "Dengeli": 0.11, "Agresif": 0.17}
 MIN_WEIGHT, MAX_WEIGHT = 0.05, 0.50
 
 MARKET_SHARPE = 0.35          # Nötr portföyün varsayılan Sharpe oranı
-DEPOSIT_TAX = 0.175           # 6 aya kadar vadeli TL mevduat stopajı
-BOND_TAX = 0.10               # Temkinli varsayım
+DEPOSIT_TAX = 0.175           # 6 aya kadar vadeli TL mevduat stopajı (kararda bitiş tarihi yok)
+BOND_TAX = 0.10               # Temkinli varsayım: %0 stopaj 2027 sonuna kadar uzatıldı, sonrası belirsiz
 
 ASSUMED_VOLATILITY = {"Devlet Tahvili": 0.12, "Mevduat": 0.01}
 ASSUMED_CORRELATION = {

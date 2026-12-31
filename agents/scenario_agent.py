@@ -3,7 +3,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.gemini_client import safe_generate
-from utils.calculations import apply_scenario, simulate_goal
+from utils.calculations import apply_scenario, calculate_real_goal_amount, simulate_goal
 from utils.rag_system import get_rag_context
 
 SCENARIO_DEFINITIONS = {
@@ -11,7 +11,7 @@ SCENARIO_DEFINITIONS = {
         "label": "Dolar Artışı",
         "description": "Dolar/TL kuru yükselirse",
         "unit": "% artış",
-        "min": 5, "max": 50, "default": 20,
+        "min": 1, "max": 100, "default": 20,
         "icon": "💵"
     },
     "bist_crash": {
@@ -24,8 +24,8 @@ SCENARIO_DEFINITIONS = {
     "inflation_drop": {
         "label": "Enflasyon Düşüşü",
         "description": "Enflasyon gerilerse",
-        "unit": "% düşüş",
-        "min": 5, "max": 40, "default": 15,
+        "unit": "puan düşüş",
+        "min": 5, "max": 25, "default": 15,
         "icon": "📊"
     },
     "extra_monthly": {
@@ -44,6 +44,20 @@ SCENARIO_DEFINITIONS = {
     },
 }
 
+def describe_scenario(result: dict) -> str:
+    """'Dolar Artışı (%16 artış, 51.71 → 60.00 TL)' gibi kısa açıklama."""
+    value = result['scenario_value']
+    if result['scenario_type'] == "extra_monthly":
+        detail = f"{value:,.0f} TL/ay"
+    elif result['scenario_type'] == "inflation_drop":
+        detail = f"{value:g} puan düşüş, yıllık %{result['inflation_rate']*100:.1f}"
+    else:
+        unit = SCENARIO_DEFINITIONS[result['scenario_type']]['unit'].replace("% ", "")
+        detail = f"%{value:.1f} {unit}"
+    if result.get('usd_target'):
+        detail += f", {result['usd_current']:.2f} → {result['usd_target']:.2f} TL"
+    return f"{result['scenario_label']} ({detail})"
+
 def explain_scenario(result: dict, portfolio: dict, communication_level: str) -> str:
     scenario_type = result['scenario_type']
     scenario_def = SCENARIO_DEFINITIONS.get(scenario_type, {})
@@ -57,10 +71,17 @@ def explain_scenario(result: dict, portfolio: dict, communication_level: str) ->
     else:
         style = "anlaşılır Türkçeyle"
 
+    note = ""
+    if scenario_type == "inflation_drop":
+        note = (
+            "\nÖnemli: Portföy değer kaybetmiyor; faizler ve getiriler enflasyonla birlikte düştüğü için birikim "
+            "TL olarak daha yavaş büyüyor. Hedefin fiyatı da düştüğü için sonucu olasılıktaki değişime göre yorumla.\n"
+        )
+
     prompt = f"""
 Sen FinansIQ'nun senaryo analiz uzmanısın. {style} yaz.
 
-Senaryo: {scenario_def.get('description', scenario_type)} ({result['scenario_value']:g} {scenario_def.get('unit', '')})
+Senaryo: {describe_scenario(result)}
 
 Mevcut Portföy: {', '.join([f'{k}: %{v*100:.0f}' for k, v in portfolio.items()])}
 
@@ -68,8 +89,9 @@ Sonuçlar:
 - Baz durum portföy değeri: {result['base_final_value']:,.0f} TL
 - Bu senaryoda portföy değeri: {result['new_final_value']:,.0f} TL
 - Değişim: {result['change_amount']:+,.0f} TL (%{result['change_percent']:+.1f})
-- Hedefe ulaşma olasılığı: %{result['new_probability']['probability']}
-
+- Enflasyon düzeltmeli hedef tutar: {result['base_goal_amount']:,.0f} TL yerine {result['new_goal_amount']:,.0f} TL
+- Hedefe ulaşma olasılığı: %{result['base_probability']} yerine %{result['new_probability']['probability']}
+{note}
 Finansal Bilgi:
 {rag_context}
 
@@ -106,13 +128,19 @@ def run_scenario_agent(
         monthly_contribution=portfolio_result['monthly_contribution']
     )
 
+    goal = portfolio_result['goal_analysis']
+    new_goal_amount = calculate_real_goal_amount(
+        goal['current_amount'], goal['goal_type'], goal_years, scenario_result['inflation_rate']
+    )['future_amount']
+
     new_probability = simulate_goal(
         initial_savings=scenario_result['shocked_savings'],
         monthly_contribution=scenario_result['monthly_contribution'],
-        real_goal_amount=portfolio_result['goal_analysis']['future_amount'],
+        real_goal_amount=new_goal_amount,
         annual_return=scenario_result['modified_annual_return'],
         annual_volatility=portfolio_result['volatility'],
-        years=goal_years
+        years=goal_years,
+        inflation=scenario_result['inflation_rate']
     )
 
     base_final = portfolio_result['projection']['final_value']
@@ -129,10 +157,18 @@ def run_scenario_agent(
         "new_final_value": new_final,
         "change_amount": change_amount,
         "change_percent": change_percent,
+        "base_goal_amount": goal['future_amount'],
+        "new_goal_amount": new_goal_amount,
+        "inflation_rate": scenario_result['inflation_rate'],
+        "base_probability": portfolio_result['goal_probability']['probability'],
         "new_probability": new_probability,
         "projection_by_year": scenario_result['projection_by_year'],
         "gemini_comment": ""
     }
+    usd_current = portfolio_result.get('market_data', {}).get('usd_try', {}).get('value')
+    if scenario_type == "usd_increase" and usd_current:
+        result["usd_current"] = usd_current
+        result["usd_target"] = usd_current * (1 + scenario_value / 100)
     if explain:
         result["gemini_comment"] = explain_scenario(result, portfolio, communication_level)
     return result

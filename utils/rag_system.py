@@ -84,7 +84,8 @@ Merkezi olmayan yapısı hem avantaj hem risk taşır.
 Vergi kuralları sık değişir; işlem öncesinde banka, aracı kurum veya Gelir İdaresi Başkanlığı'ndan teyit edilmelidir.
 Hisse senedi alım satım kazancı: Borsa İstanbul'da işlem gören hisselerde bireysel yatırımcı için stopaj oranı 2026'da %0'dır.
 Temettü geliri: 2026'da şirket tarafından %15 stopaj kesilir.
-TL mevduat faizi stopajı (9 Temmuz 2025'ten itibaren açılan veya yenilenen hesaplar): 6 aya kadar vadede %17,5, 1 yıla kadar %15, 1 yıldan uzun vadede %10. Oranlar Cumhurbaşkanı kararıyla değişebilir.
+TL mevduat faizi stopajı (9 Temmuz 2025'ten itibaren açılan veya yenilenen hesaplar): 6 aya kadar vadede %17,5, 1 yıla kadar %15, 1 yıldan uzun vadede %10. Kararda bitiş tarihi yoktur; 31 Aralık 2026 itibarıyla 2027 için yeni bir oran açıklanmamıştır. Oranlar Cumhurbaşkanı kararıyla değişebilir.
+Devlet tahvili ve Hazine bonosu: Faiz ve alım satım kazancında %0 stopaj uygulaması 31 Aralık 2027'ye kadar uzatılmıştır.
 Altın ve döviz kazançları: Vergilendirme, yatırım aracına ve kazancın niteliğine göre değişir; güncel durum teyit edilmelidir.
 
 ## PORTFÖY YÖNETİMİ İLKELERİ

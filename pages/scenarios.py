@@ -6,7 +6,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import plotly.graph_objects as go
 from database.db import get_profile
 from agents.orchestrator import run_workflow
-from agents.scenario_agent import SCENARIO_DEFINITIONS
+from agents.scenario_agent import SCENARIO_DEFINITIONS, describe_scenario
 
 def show_scenarios():
     user_id = st.session_state.user['id']
@@ -86,14 +86,34 @@ def show_scenarios():
     scenario_def = SCENARIO_DEFINITIONS[selected_scenario]
     st.markdown(f"#### {scenario_def['icon']} {scenario_def['label']}: *{scenario_def['description']}*")
 
-    scenario_value = st.slider(
-        f"Değer ({scenario_def['unit']})",
-        min_value=float(scenario_def['min']),
-        max_value=float(scenario_def['max']),
-        value=float(scenario_def['default']),
-        step=float(scenario_def['min']),
-        key=f"slider_{selected_scenario}"
-    )
+    usd_current = result['market_data'].get('usd_try', {}).get('value')
+    if selected_scenario == "usd_increase" and usd_current:
+        def rate_after(percent):
+            return round(usd_current * (1 + percent / 100), 2)
+
+        target_rate = st.number_input(
+            "Hedef Dolar/TL kuru",
+            min_value=rate_after(scenario_def['min']), max_value=rate_after(scenario_def['max']),
+            value=float(round(rate_after(scenario_def['default']))), step=1.0, format="%.2f",
+            # Kur değişince sınırlar da değiştiği için alan yeniden oluşturulur
+            key=f"usd_target_{usd_current}"
+        )
+        scenario_value = (target_rate / usd_current - 1) * 100
+        st.caption(f"Güncel kur {usd_current:.2f} TL; bu hedef %{scenario_value:.1f} artış demek.")
+    else:
+        scenario_value = st.slider(
+            f"Değer ({scenario_def['unit']})",
+            min_value=float(scenario_def['min']),
+            max_value=float(scenario_def['max']),
+            value=float(scenario_def['default']),
+            step=float(scenario_def['min']),
+            key=f"slider_{selected_scenario}"
+        )
+    if selected_scenario == "inflation_drop":
+        st.caption(
+            f"Güncel yıllık enflasyon %{goal_analysis['inflation_rate']*100:.1f}. Enflasyon düşünce hedefin "
+            f"gelecekteki fiyatı da düşer; faizlerin ve beklenen getirilerin de aynı puanda düşeceği varsayılır."
+        )
 
     if st.button("🚀 Senaryoyu Çalıştır", type="primary", use_container_width=True):
         with st.spinner(""):
@@ -122,7 +142,7 @@ def show_scenarios():
     if 'scenario_result' in st.session_state and st.session_state.scenario_result:
         sr = st.session_state.scenario_result
         st.divider()
-        st.markdown("### 📊 Senaryo Sonuçları")
+        st.markdown(f"### 📊 {describe_scenario(sr)}")
 
         col1, col2, col3 = st.columns(3)
         with col1:
@@ -150,6 +170,14 @@ def show_scenarios():
                 <div class='value' style='color:{prob_color};'>%{new_prob}</div>
             </div>
             """, unsafe_allow_html=True)
+
+        goal_changed = sr['new_goal_amount'] != sr['base_goal_amount']
+        if goal_changed:
+            st.info(
+                f"🎯 Hedefin gelecekteki fiyatı da değişiyor: {sr['base_goal_amount']:,.0f} ₺ yerine "
+                f"**{sr['new_goal_amount']:,.0f} ₺**. Birikimin TL olarak azalması bu yüzden tek başına kötü haber değil; "
+                f"olasılığa bak."
+            )
 
         # Karşılaştırmalı grafik
         st.markdown("#### 📈 Baz Durum vs Senaryo Karşılaştırması")
@@ -181,15 +209,22 @@ def show_scenarios():
             name='Hedef',
             line=dict(color='#EF4444', width=2, dash='dash')
         ))
+        if goal_changed:
+            fig.add_trace(go.Scatter(
+                x=base_years, y=[sr['new_goal_amount']] * len(base_years),
+                mode='lines',
+                name='Senaryodaki hedef',
+                line=dict(color='#7C3AED', width=2, dash='dash')
+            ))
         fig.update_layout(
             height=380,
             paper_bgcolor='rgba(0,0,0,0)',
             plot_bgcolor='rgba(0,0,0,0)',
-            legend=dict(x=0, y=1, font=dict(color='#0F172A', size=12)),
+            legend=dict(orientation='h', x=0, y=1.02, yanchor='bottom', font=dict(color='#0F172A', size=12)),
             xaxis=dict(gridcolor='#E2E8F0', title="Yıl",
-                       tickformat='d', dtick=1, tickfont=dict(color='#64748B')),
+                       tickformat='d', dtick=1, tickfont=dict(color='#64748B'), automargin=True),
             yaxis=dict(gridcolor='#E2E8F0', title="Değer (₺)",
-                       tickfont=dict(color='#64748B')),
+                       tickfont=dict(color='#64748B'), automargin=True),
             margin=dict(l=10, r=10, t=20, b=10)
         )
         st.plotly_chart(fig, use_container_width=True)

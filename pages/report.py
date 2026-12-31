@@ -73,7 +73,7 @@ def show_report():
 
     # PDF oluştur butonu
     st.markdown("### 📥 Raporu Oluştur ve İndir")
-    st.info("Rapor oluşturma işlemi 45-60 saniye sürebilir. Gemini kişisel tavsiyeler üretiyor.")
+    st.info("Rapor oluşturma işlemi bir dakikayı bulabilir. Gemini kişisel tavsiyeler üretiyor.")
 
     if st.button("🚀 PDF Raporu Oluştur", type="primary", use_container_width=True):
         with st.spinner("PDF oluşturuluyor..."):
@@ -87,7 +87,7 @@ def show_report():
                 portfolio_result = report['portfolio_result']
                 expense_analysis = report.get('expense_result', {}).get('analysis', {})
 
-                pdf_bytes = generate_pdf_report(
+                pdf_bytes, missing_charts = generate_pdf_report(
                     user_data=user,
                     profile_data=profile,
                     portfolio=portfolio_result['portfolio'],
@@ -98,6 +98,7 @@ def show_report():
                     expected_returns=portfolio_result['assumptions']['expected_returns']
                 )
                 st.session_state['pdf_bytes'] = pdf_bytes
+                st.session_state['pdf_missing_charts'] = missing_charts
                 st.session_state['pdf_ready'] = True
             except Exception as e:
                 st.session_state.pop('pdf_bytes', None)
@@ -106,6 +107,11 @@ def show_report():
 
     if st.session_state.get('pdf_ready') and st.session_state.get('pdf_bytes'):
         st.success("✅ Raporun hazır! Aşağıdaki düğmeyle indirebilirsin.")
+        if st.session_state.get('pdf_missing_charts'):
+            st.warning(
+                f"⚠️ Şu grafikler oluşturulamadı ve raporda yer almıyor: "
+                f"{', '.join(st.session_state['pdf_missing_charts'])}. Sayılar ve tablolar eksiksiz."
+            )
         st.download_button(
             label="📥 PDF İndir",
             data=st.session_state['pdf_bytes'],

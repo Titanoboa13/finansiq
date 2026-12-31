@@ -18,8 +18,9 @@ from agents.expense_agent import run_expense_agent
 from agents.market_watcher import run_market_watcher
 from agents.portfolio_agent import run_portfolio_agent
 from agents.profile_agent import run_profile_agent
-from agents.scenario_agent import SCENARIO_DEFINITIONS, run_scenario_agent
+from agents.scenario_agent import SCENARIO_DEFINITIONS, describe_scenario, run_scenario_agent
 from utils.gemini_client import generate_structured, safe_generate
+from utils.market_data import REFERENCE_DATA
 from utils.rag_system import get_rag_context
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ class ChatRoute(BaseModel):
         "usd_increase", "bist_crash", "inflation_drop", "extra_monthly", "gold_increase"
     ]] = None
     scenario_value: Optional[float] = Field(
-        default=None, description="Yüzde değişim (pozitif) veya extra_monthly için aylık TL"
+        default=None, description="Yüzde değişim (pozitif), inflation_drop için puan veya extra_monthly için aylık TL"
     )
 
 def _route_by_keywords(message: str) -> ChatRoute:
@@ -94,9 +95,9 @@ Bir finans asistanının yönlendiricisisin. Kullanıcı mesajını tek bir uzma
 
 scenario seçersen scenario_type ve scenario_value alanlarını da doldur:
 usd_increase (dolar yüzde artışı), bist_crash (borsa yüzde düşüşü), gold_increase (altın yüzde
-artışı), inflation_drop (enflasyon düşüşü), extra_monthly (her ay ek TL tasarruf).
+artışı), inflation_drop (yıllık enflasyonun kaç puan düşeceği), extra_monthly (her ay ek TL tasarruf).
 Kullanıcı hedef fiyat verdiyse güncel fiyata göre yüzde değişimi hesapla.
-Güncel USD/TL: {market_data.get('usd_try', {}).get('value', '-')}, gram altın: {market_data.get('gold_gram_try', {}).get('value', '-')} TL, BIST100: {market_data.get('bist100', {}).get('value', '-')}
+Güncel USD/TL: {market_data.get('usd_try', {}).get('value', '-')}, gram altın: {market_data.get('gold_gram_try', {}).get('value', '-')} TL, BIST100: {market_data.get('bist100', {}).get('value', '-')}, yıllık enflasyon: %{REFERENCE_DATA['inflation_rate']['value']}
 Tür veya sayı belirsizse ya da değişim bu türlerin tersi yönündeyse general seç.
 
 Kullanıcı mesajı: {state['message']}
@@ -185,10 +186,10 @@ def _findings(state: WorkflowState) -> str:
         ]
     if route == "scenario":
         result = state["scenario_result"]
-        unit = SCENARIO_DEFINITIONS[result["scenario_type"]]["unit"]
         lines += [
-            f"Simüle edilen senaryo: {result['scenario_label']} ({result['scenario_value']:.1f} {unit})",
+            f"Simüle edilen senaryo: {describe_scenario(result)}",
             f"Vade sonu birikim {result['base_final_value']:,.0f} TL yerine {result['new_final_value']:,.0f} TL (%{result['change_percent']:+.1f})",
+            f"Bu senaryoda hedefin enflasyon düzeltmeli tutarı {result['new_goal_amount']:,.0f} TL",
             f"Bu senaryoda hedefe ulaşma olasılığı %{result['new_probability']['probability']}",
         ]
     if route == "expense":
