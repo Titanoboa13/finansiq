@@ -141,7 +141,7 @@ Türkçe yaz.
         fallback=alert['message']
     )
 
-def run_market_watcher(user_id: int, profile_data: dict, api_key: str) -> list:
+def run_market_watcher(user_id: int, profile_data: dict) -> list:
     current_data = get_all_market_data()
     cache_key = f"prev_market_{user_id}"
     prev_cache = get_market_cache(cache_key)

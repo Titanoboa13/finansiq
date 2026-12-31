@@ -5,18 +5,66 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import plotly.graph_objects as go
 from database.db import get_profile, get_alarms, mark_alarms_read
-from agents.portfolio_agent import run_portfolio_agent
-from agents.market_watcher import run_market_watcher
+from agents.orchestrator import run_workflow
 from utils.market_data import get_all_market_data, get_data_status_message
 
-def get_api_key():
-    return st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+def show_portfolio_method(result, risk_profile):
+    """Dağılımın nasıl hesaplandığını varsayımlarıyla birlikte gösterir."""
+    assumptions = result['assumptions']
+    with st.expander("📐 Bu dağılım nasıl hesaplandı?"):
+        st.markdown(
+            f"Dağılım **Modern Portföy Teorisi** ile bulundu: {risk_profile} profilinin risk "
+            f"sınırı içinde beklenen getirisi en yüksek portföy seçildi. "
+            f"Portföyün beklenen yıllık getirisi **%{result['annual_return']*100:.1f}**, "
+            f"yıllık oynaklığı **%{result['volatility']*100:.1f}**."
+        )
+
+        frontier = result['frontier']
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=[p['volatility'] * 100 for p in frontier],
+            y=[p['annual_return'] * 100 for p in frontier],
+            mode='lines', name='Etkin sınır', line=dict(color='#94A3B8', width=2),
+            hovertemplate='Risk %%{x:.1f}<br>Getiri %%{y:.1f}<extra></extra>'
+        ))
+        fig.add_trace(go.Scatter(
+            x=[result['volatility'] * 100], y=[result['annual_return'] * 100],
+            mode='markers+text', name='Senin portföyün',
+            marker=dict(color='#0D9488', size=12, line=dict(color='#FFFFFF', width=2)),
+            text=['Senin portföyün'], textposition='bottom right', textfont=dict(color='#0F172A'),
+            hovertemplate='Risk %%{x:.1f}<br>Getiri %%{y:.1f}<extra></extra>'
+        ))
+        fig.update_layout(
+            xaxis_title="Yıllık oynaklık (%)", yaxis_title="Beklenen yıllık getiri (%)",
+            height=300, showlegend=False,
+            paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+            margin=dict(l=10, r=10, t=10, b=10),
+            xaxis=dict(gridcolor='#E2E8F0', tickfont=dict(color='#64748B'), automargin=True),
+            yaxis=dict(gridcolor='#E2E8F0', tickfont=dict(color='#64748B'), automargin=True)
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        st.caption("Gri çizgi: her risk düzeyinde ulaşılabilen en yüksek beklenen getiri.")
+
+        st.table([
+            {
+                "Varlık": asset,
+                "Ağırlık": f"%{weight*100:.0f}",
+                "Beklenen getiri": f"%{assumptions['expected_returns'][asset]*100:.1f}",
+                "Oynaklık": f"%{assumptions['volatility'][asset]*100:.1f}",
+            }
+            for asset, weight in result['portfolio'].items()
+        ])
+        st.caption(
+            f"Altın, döviz ve BIST'in riski {assumptions['months']} aylık gerçek fiyatlardan "
+            f"(son veri: {assumptions['as_of']}) hesaplandı. Mevduat ve tahvilin riski ile tüm "
+            f"beklenen getiriler varsayımdır, garanti değildir. Aylık tasarrufun her yıl enflasyon "
+            f"kadar arttığı kabul edilir."
+        )
 
 
 def show_dashboard():
     user = st.session_state.user
     user_id = user['id']
-    api_key = get_api_key()
     _name = user.get('name', '')
     _surname = user.get('surname', '')
 
@@ -49,7 +97,7 @@ def show_dashboard():
     """, unsafe_allow_html=True)
 
     # ── MARKET WATCHER ────────────────────────────────────────────────────────
-    run_market_watcher(user_id, profile, api_key)
+    run_workflow("watch", user_id=user_id, profile=profile)
 
     # ── ALARMS ───────────────────────────────────────────────────────────────
     unread = get_alarms(user_id, unread_only=True)
@@ -143,7 +191,9 @@ def show_dashboard():
                 steps_placeholder.info(step)
                 import time; time.sleep(0.3)
 
-            portfolio_result = run_portfolio_agent(profile, api_key)
+            portfolio_result = run_workflow(
+                "portfolio", profile=profile, market_data=market_data
+            )['portfolio_result']
             st.session_state.portfolio_result = portfolio_result
             steps_placeholder.success("✅ Analiz tamamlandı!")
             import time; time.sleep(0.5)
@@ -219,9 +269,11 @@ def show_dashboard():
         else:
             st.markdown("""
             <div class='success-card'>
-                ✅ Mevcut birikim planıyla hedefe ulaşabilirsin!
+                ✅ Beklenen getiri gerçekleşirse mevcut planınla hedefe ulaşırsın.
             </div>
             """, unsafe_allow_html=True)
+
+    show_portfolio_method(result, profile.get('risk_profile', 'Dengeli'))
 
     if result.get('gemini_explanation'):
         with st.expander("🤖 Gemini'nin Portföy Açıklaması"):
@@ -229,8 +281,8 @@ def show_dashboard():
 
     st.divider()
 
-    # ── 5-YEAR PROJECTION CHART ───────────────────────────────────────────────
-    st.markdown("### 📈 5 Yıllık Birikim Projeksiyonu")
+    # ── PROJECTION CHART ──────────────────────────────────────────────────────
+    st.markdown(f"### 📈 {len(result['projection']['projection_by_year'])} Yıllık Birikim Projeksiyonu")
 
     projection = result['projection']
     goal_analysis = result['goal_analysis']
@@ -240,32 +292,48 @@ def show_dashboard():
     goal_line = [goal_analysis['future_amount']] * len(years)
 
     fig2 = go.Figure()
+    likely_range = result['goal_probability']['range_by_year']
+    fig2.add_trace(go.Scatter(
+        x=years, y=[r['high'] for r in likely_range],
+        mode='lines', line=dict(width=0),
+        name='İyi senaryo', showlegend=False,
+        hovertemplate='%{y:,.0f} ₺'
+    ))
+    fig2.add_trace(go.Scatter(
+        x=years, y=[r['low'] for r in likely_range],
+        mode='lines', line=dict(width=0),
+        name='Olası aralık (senaryoların %80\'i)',
+        fill='tonexty', fillcolor='rgba(13,148,136,0.15)',
+        hovertemplate='%{y:,.0f} ₺'
+    ))
     fig2.add_trace(go.Scatter(
         x=years, y=values,
         mode='lines+markers',
-        name='Portföy Projeksiyonu',
-        line=dict(color='#0D9488', width=3),
+        name='Beklenen birikim',
+        line=dict(color='#0D9488', width=2),
         marker=dict(size=8, color='#0D9488'),
-        fill='tozeroy',
-        fillcolor='rgba(13,148,136,0.07)'
+        hovertemplate='%{y:,.0f} ₺'
     ))
     fig2.add_trace(go.Scatter(
         x=years, y=goal_line,
         mode='lines',
         name=f'Hedef ({profile.get("financial_goal")})',
-        line=dict(color='#EF4444', width=2, dash='dash')
+        line=dict(color='#EF4444', width=2, dash='dash'),
+        hovertemplate='%{y:,.0f} ₺'
     ))
     fig2.update_layout(
         xaxis_title="Yıl",
         yaxis_title="Değer (₺)",
-        height=350,
+        height=380,
+        hovermode='x unified',
         paper_bgcolor='rgba(0,0,0,0)',
         plot_bgcolor='rgba(0,0,0,0)',
-        legend=dict(x=0, y=1, font=dict(color='#0F172A', size=12)),
+        legend=dict(orientation='h', x=0, y=1.12, font=dict(color='#0F172A', size=12)),
         margin=dict(l=10, r=10, t=10, b=10),
-        xaxis=dict(gridcolor='#E2E8F0', tickformat='d', dtick=1,
+        xaxis=dict(gridcolor='#E2E8F0', tickformat='d', automargin=True,
+                   dtick=1 if len(years) <= 10 else 5,
                    color='#64748B', tickfont=dict(color='#64748B')),
-        yaxis=dict(gridcolor='#E2E8F0', color='#64748B',
+        yaxis=dict(gridcolor='#E2E8F0', color='#64748B', automargin=True,
                    tickfont=dict(color='#64748B'))
     )
     st.plotly_chart(fig2, use_container_width=True)

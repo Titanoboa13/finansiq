@@ -4,10 +4,8 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from database.db import save_profile, get_profile
-from agents.profile_agent import LITERACY_QUESTIONS, calculate_literacy_score, run_profile_agent
-
-def get_api_key():
-    return st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+from agents.profile_agent import LITERACY_QUESTIONS, calculate_literacy_score
+from agents.orchestrator import run_workflow
 
 def show_profile():
     st.markdown("""
@@ -221,8 +219,7 @@ def show_profile():
 
         # Gemini analizi
         with st.spinner("🤖 Gemini profilini analiz ediyor..."):
-            api_key = get_api_key()
-            gemini_summary = run_profile_agent(profile_data, api_key)
+            gemini_summary = run_workflow("profile", profile=profile_data)['profile_summary']
 
         st.markdown("### 🤖 Gemini'nin Profil Değerlendirmesi")
         if gemini_summary:
@@ -233,6 +230,9 @@ def show_profile():
         if st.button("✅ Profili Kaydet ve Devam Et", type="primary", use_container_width=True):
             save_profile(user_id, profile_data)
             st.session_state.profile = profile_data
+            # Eski profile ait portföy ve senaryo sonuçları geçersiz
+            st.session_state.portfolio_result = None
+            st.session_state.scenario_result = None
             st.session_state.profile_step = 1
             st.session_state.literacy_answers = {}
             st.session_state.literacy_result = None

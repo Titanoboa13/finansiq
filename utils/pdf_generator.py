@@ -137,7 +137,7 @@ def create_projection_chart(projection_data: list, goal_amount: float, goal_type
         line=dict(color='#E74C3C', width=2, dash='dash')
     ))
     fig.update_layout(
-        title="5 Yıllık Birikim Projeksiyonu",
+        title=f"{len(projection_data)} Yıllık Birikim Projeksiyonu",
         xaxis_title="Yıl",
         yaxis_title="Değer (TL)",
         paper_bgcolor='white',
@@ -181,6 +181,7 @@ def generate_pdf_report(
     goal_analysis: dict,
     expense_analysis: dict,
     gemini_advice: str,
+    expected_returns: dict,
     output_path: str = None
 ) -> bytes:
 
@@ -301,6 +302,9 @@ def generate_pdf_report(
             labels=list(portfolio.keys()),
             values=list(portfolio.values()),
             hole=0.3,
+            # Streamlit'in varsayılan şablonu PDF'te siyah çıktığı için renkler açıkça verilir
+            marker=dict(colors=['#0D9488', '#0EA5E9', '#7C3AED', '#F59E0B', '#EF4444'],
+                        line=dict(color='#FFFFFF', width=2)),
         )])
         pie_fig.update_layout(width=400, height=300, margin=dict(l=20, r=20, t=20, b=20))
         pie_img_bytes = pie_fig.to_image(format="png")
@@ -310,9 +314,8 @@ def generate_pdf_report(
     story.append(Spacer(1, 0.5*cm))
 
     portfolio_table_data = [['Yatırım Aracı', 'Ağırlık', 'Tahmini Yıllık Getiri']]
-    from utils.calculations import EXPECTED_RETURNS
     for asset, weight in portfolio.items():
-        ret = EXPECTED_RETURNS.get(asset, 0.20)
+        ret = expected_returns[asset]
         portfolio_table_data.append([asset, f"%{weight*100:.0f}", f"%{ret*100:.0f}"])
 
     portfolio_table = Table(portfolio_table_data, colWidths=[7*cm, 5*cm, 5*cm])

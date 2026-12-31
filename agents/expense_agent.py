@@ -86,13 +86,21 @@ def parse_csv_expenses(csv_file) -> list:
 def run_expense_agent(
     expenses: list,
     profile_data: dict,
-    api_key: str
+    explain: bool = True
 ) -> dict:
 
     monthly_income = profile_data.get('monthly_income', 0)
     communication_level = profile_data.get('communication_level', 'orta')
 
     analysis = analyze_expenses(expenses, monthly_income)
+    if not explain:
+        return {
+            "analysis": analysis,
+            "expenses": expenses,
+            "gemini_comment": "",
+            "category_list": EXPENSE_CATEGORIES
+        }
+
     rag_context = get_rag_context("Türkiye'de kişisel bütçe yönetimi ve tasarruf yöntemleri")
 
     if communication_level == 'basit':

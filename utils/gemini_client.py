@@ -1,6 +1,7 @@
 import os
 import time
 from google import genai
+from google.genai import types
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -55,3 +56,15 @@ def safe_generate(prompt: str, fallback: str = "", model: str = DEFAULT_MODEL) -
             except:
                 return fallback if fallback else "⏳ Gemini şu an meşgul, lütfen birkaç saniye bekleyip tekrar deneyin."
         return fallback if fallback else f"Yanıt üretilemiyor: {error_str[:100]}"
+
+def generate_structured(prompt: str, schema, model: str = DEFAULT_MODEL):
+    """Yanıtı verilen Pydantic şemasıyla döndürür. Beklemeden tek deneme yapar; hata çağırana iletilir."""
+    client = genai.Client(api_key=get_api_key(), http_options=types.HttpOptions(timeout=10_000))
+    response = client.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            temperature=0, response_mime_type="application/json", response_schema=schema
+        )
+    )
+    return schema.model_validate_json(response.text)

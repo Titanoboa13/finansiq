@@ -27,6 +27,7 @@ FALLBACK_DATA = {
 REFERENCE_DATA = {
     "tcmb_rate": {"value": 36.0, "as_of": "10.12.2026"},
     "inflation_rate": {"value": 30.08, "as_of": "Kasım 2026"},
+    "bond_yield": {"value": 37.62, "as_of": "30.12.2026"},  # 10 yıllık devlet tahvili
 }
 
 FED_CACHE_HOURS = 6

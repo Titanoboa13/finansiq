@@ -4,17 +4,12 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from database.db import get_profile, get_expenses
-from agents.portfolio_agent import run_portfolio_agent
-from agents.orchestrator import generate_financial_advice
+from agents.orchestrator import run_workflow
 from utils.pdf_generator import generate_pdf_report
-
-def get_api_key():
-    return st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
 
 def show_report():
     user_id = st.session_state.user['id']
     user = st.session_state.user
-    api_key = get_api_key()
 
     profile = get_profile(user_id)
     if not profile:
@@ -45,7 +40,7 @@ def show_report():
                 <li>Finansal profil özeti ve risk skoru</li>
                 <li>Portföy önerisi (pasta grafik dahil)</li>
                 <li>Enflasyon düzeltmeli hedef analizi</li>
-                <li>5 yıllık birikim projeksiyonu (grafik dahil)</li>
+                <li>Hedef süresi boyunca birikim projeksiyonu (grafik dahil)</li>
                 <li>Harcama analizi (varsa)</li>
                 <li>Gemini kişisel tavsiyeleri</li>
                 <li>Yasal uyarı ve imza</li>
@@ -83,20 +78,14 @@ def show_report():
     if st.button("🚀 PDF Raporu Oluştur", type="primary", use_container_width=True):
         with st.spinner("PDF oluşturuluyor..."):
             try:
-                if st.session_state.portfolio_result is None:
-                    portfolio_result = run_portfolio_agent(profile, api_key)
-                    st.session_state.portfolio_result = portfolio_result
-                else:
-                    portfolio_result = st.session_state.portfolio_result
-
-                gemini_advice = generate_financial_advice(profile, portfolio_result, api_key)
-
-                expenses = get_expenses(user_id)
-                expense_analysis = {}
-                if expenses:
-                    from agents.expense_agent import run_expense_agent
-                    expense_result = run_expense_agent(expenses, profile, api_key)
-                    expense_analysis = expense_result['analysis']
+                report = run_workflow(
+                    "report",
+                    profile=profile,
+                    expenses=get_expenses(user_id),
+                    portfolio_result=st.session_state.portfolio_result
+                )
+                portfolio_result = report['portfolio_result']
+                expense_analysis = report.get('expense_result', {}).get('analysis', {})
 
                 pdf_bytes = generate_pdf_report(
                     user_data=user,
@@ -105,7 +94,8 @@ def show_report():
                     projection_data=portfolio_result['projection']['projection_by_year'],
                     goal_analysis=portfolio_result['goal_analysis'],
                     expense_analysis=expense_analysis,
-                    gemini_advice=gemini_advice
+                    gemini_advice=report['advice'],
+                    expected_returns=portfolio_result['assumptions']['expected_returns']
                 )
                 st.session_state['pdf_bytes'] = pdf_bytes
                 st.session_state['pdf_ready'] = True

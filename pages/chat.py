@@ -3,16 +3,24 @@ import sys
 import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from database.db import get_profile
-from agents.orchestrator import run_chat_agent
+from database.db import get_expenses, get_profile
+from agents.orchestrator import run_workflow
 from utils.market_data import get_all_market_data
 
-def get_api_key():
-    return st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+def ask_assistant(message, profile, market_data):
+    return run_workflow(
+        "chat",
+        message=message,
+        # Son mesaj az önce eklendi; geçmişte tekrar gönderilmez
+        chat_history=st.session_state.chat_history[:-1],
+        profile=profile,
+        market_data=market_data,
+        expenses=get_expenses(st.session_state.user['id']),
+        portfolio_result=st.session_state.portfolio_result
+    )
 
 def show_chat():
     user_id = st.session_state.user['id']
-    api_key = get_api_key()
 
     profile = get_profile(user_id)
     if not profile:
@@ -100,6 +108,8 @@ def show_chat():
                     <b>{icon} FinansIQ:</b> {msg['content']}
                 </div>
                 """, unsafe_allow_html=True)
+                if msg.get('trace'):
+                    st.caption("🔗 " + " → ".join(msg['trace']))
 
     # Bekleyen soru varsa işle
     if 'pending_question' in st.session_state and st.session_state.pending_question:
@@ -112,18 +122,13 @@ def show_chat():
         })
 
         with st.spinner("🤖 FinansIQ düşünüyor..."):
-            response = run_chat_agent(
-                message=user_message,
-                chat_history=st.session_state.chat_history,
-                profile_data=profile,
-                market_data=market_data,
-                api_key=api_key
-            )
+            response = ask_assistant(user_message, profile, market_data)
 
         st.session_state.chat_history.append({
             'role': 'assistant',
             'content': response['reply'],
-            'is_risky': response['is_risky']
+            'is_risky': response['is_risky'],
+            'trace': response['trace']
         })
         st.rerun()
 
@@ -146,18 +151,13 @@ def show_chat():
         })
 
         with st.spinner("🤖 FinansIQ düşünüyor..."):
-            response = run_chat_agent(
-                message=user_input,
-                chat_history=st.session_state.chat_history,
-                profile_data=profile,
-                market_data=market_data,
-                api_key=api_key
-            )
+            response = ask_assistant(user_input, profile, market_data)
 
         st.session_state.chat_history.append({
             'role': 'assistant',
             'content': response['reply'],
-            'is_risky': response['is_risky']
+            'is_risky': response['is_risky'],
+            'trace': response['trace']
         })
         st.rerun()
 

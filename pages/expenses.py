@@ -6,14 +6,11 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pandas as pd
 import plotly.graph_objects as go
 from database.db import get_profile, save_expenses, get_expenses
-from agents.expense_agent import run_expense_agent, parse_csv_expenses, EXPENSE_CATEGORIES
-
-def get_api_key():
-    return st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+from agents.expense_agent import parse_csv_expenses, EXPENSE_CATEGORIES
+from agents.orchestrator import run_workflow
 
 def show_expenses():
     user_id = st.session_state.user['id']
-    api_key = get_api_key()
 
     profile = get_profile(user_id)
     if not profile:
@@ -122,7 +119,7 @@ def show_expenses():
             return
 
         with st.spinner("📊 Harcamalar analiz ediliyor..."):
-            expense_result = run_expense_agent(expenses, profile, api_key)
+            expense_result = run_workflow("expense", expenses=expenses, profile=profile)['expense_result']
 
         analysis = expense_result['analysis']
 
@@ -232,7 +229,7 @@ def show_expenses():
             return
 
         with st.spinner("🤖 Gemini tasarruf önerileri üretiyor..."):
-            expense_result = run_expense_agent(expenses, profile, api_key)
+            expense_result = run_workflow("expense", expenses=expenses, profile=profile)['expense_result']
 
         analysis = expense_result['analysis']
 

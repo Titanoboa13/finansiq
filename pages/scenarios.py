@@ -5,15 +5,11 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import plotly.graph_objects as go
 from database.db import get_profile
-from agents.scenario_agent import run_scenario_agent, SCENARIO_DEFINITIONS
-from agents.portfolio_agent import run_portfolio_agent
-
-def get_api_key():
-    return st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+from agents.orchestrator import run_workflow
+from agents.scenario_agent import SCENARIO_DEFINITIONS
 
 def show_scenarios():
     user_id = st.session_state.user['id']
-    api_key = get_api_key()
 
     profile = get_profile(user_id)
     if not profile:
@@ -33,17 +29,11 @@ def show_scenarios():
     # Portföy sonucu kontrolü
     if st.session_state.portfolio_result is None:
         with st.spinner("Portföy analizi yükleniyor..."):
-            st.session_state.portfolio_result = run_portfolio_agent(profile, api_key)
+            st.session_state.portfolio_result = run_workflow("portfolio", profile=profile)['portfolio_result']
 
     result = st.session_state.portfolio_result
-    portfolio = result['portfolio']
     base_projection = result['projection']
     goal_analysis = result['goal_analysis']
-
-    # Real goal amount'u profile'a ekle
-    profile_with_goal = dict(profile)
-    profile_with_goal['real_goal_amount'] = goal_analysis['future_amount']
-    profile_with_goal['monthly_contribution'] = result.get('monthly_contribution', 0)
 
     # --- MEVCUT DURUM ---
     col1, col2, col3 = st.columns(3)
@@ -118,14 +108,13 @@ def show_scenarios():
                 placeholder.info(step)
                 time.sleep(0.4)
 
-            scenario_result = run_scenario_agent(
+            scenario_result = run_workflow(
+                "scenario",
                 scenario_type=selected_scenario,
                 scenario_value=scenario_value,
-                portfolio=portfolio,
-                profile_data=profile_with_goal,
-                base_projection=base_projection,
-                api_key=api_key
-            )
+                portfolio_result=result,
+                profile=profile
+            )['scenario_result']
             st.session_state.scenario_result = scenario_result
             placeholder.empty()
 

@@ -3,7 +3,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.gemini_client import safe_generate
-from utils.calculations import apply_scenario, calculate_goal_probability
+from utils.calculations import apply_scenario, simulate_goal
 from utils.rag_system import get_rag_context
 
 SCENARIO_DEFINITIONS = {
@@ -44,42 +44,8 @@ SCENARIO_DEFINITIONS = {
     },
 }
 
-def run_scenario_agent(
-    scenario_type: str,
-    scenario_value: float,
-    portfolio: dict,
-    profile_data: dict,
-    base_projection: dict,
-    api_key: str
-) -> dict:
-
-    total_savings = profile_data.get('total_savings', 0)
-    goal_years = profile_data.get('goal_years', 5)
-    real_goal = profile_data.get('real_goal_amount', 0)
-    communication_level = profile_data.get('communication_level', 'orta')
-    monthly_contribution = profile_data.get('monthly_contribution', 0)
-
-    scenario_result = apply_scenario(
-        base_portfolio=portfolio,
-        scenario_type=scenario_type,
-        scenario_value=scenario_value,
-        initial_savings=total_savings,
-        years=goal_years,
-        monthly_contribution=monthly_contribution
-    )
-
-    new_probability = calculate_goal_probability(
-        projected_value=scenario_result['final_value'],
-        real_goal_amount=real_goal if real_goal > 0 else profile_data.get('goal_amount', 1),
-        annual_return=scenario_result['modified_annual_return'],
-        years=goal_years
-    )
-
-    base_final = base_projection.get('final_value', 0)
-    new_final = scenario_result['final_value']
-    change_amount = new_final - base_final
-    change_percent = (change_amount / base_final * 100) if base_final > 0 else 0
-
+def explain_scenario(result: dict, portfolio: dict, communication_level: str) -> str:
+    scenario_type = result['scenario_type']
     scenario_def = SCENARIO_DEFINITIONS.get(scenario_type, {})
     rag_query = f"Türkiye'de {scenario_def.get('description', scenario_type)} durumunda yatırım stratejisi"
     rag_context = get_rag_context(rag_query)
@@ -94,15 +60,15 @@ def run_scenario_agent(
     prompt = f"""
 Sen FinansIQ'nun senaryo analiz uzmanısın. {style} yaz.
 
-Senaryo: {scenario_def.get('description', scenario_type)} (%{scenario_value} / {scenario_value} TL)
+Senaryo: {scenario_def.get('description', scenario_type)} ({result['scenario_value']:g} {scenario_def.get('unit', '')})
 
 Mevcut Portföy: {', '.join([f'{k}: %{v*100:.0f}' for k, v in portfolio.items()])}
 
 Sonuçlar:
-- Baz durum portföy değeri: {base_final:,.0f} TL
-- Bu senaryoda portföy değeri: {new_final:,.0f} TL
-- Değişim: {change_amount:+,.0f} TL (%{change_percent:+.1f})
-- Hedefe ulaşma olasılığı: %{new_probability['probability']}
+- Baz durum portföy değeri: {result['base_final_value']:,.0f} TL
+- Bu senaryoda portföy değeri: {result['new_final_value']:,.0f} TL
+- Değişim: {result['change_amount']:+,.0f} TL (%{result['change_percent']:+.1f})
+- Hedefe ulaşma olasılığı: %{result['new_probability']['probability']}
 
 Finansal Bilgi:
 {rag_context}
@@ -112,12 +78,50 @@ Ne yapılması gerektiğini öner.
 Türkçe yaz.
 """
 
-    gemini_comment = safe_generate(
+    return safe_generate(
         prompt=prompt,
         fallback="Senaryo yorumu şu an üretilemiyor."
     )
 
-    return {
+def run_scenario_agent(
+    scenario_type: str,
+    scenario_value: float,
+    portfolio_result: dict,
+    profile_data: dict,
+    explain: bool = True
+) -> dict:
+
+    total_savings = profile_data.get('total_savings', 0)
+    goal_years = profile_data.get('goal_years', 5)
+    portfolio = portfolio_result['portfolio']
+    communication_level = profile_data.get('communication_level', 'orta')
+
+    scenario_result = apply_scenario(
+        base_portfolio=portfolio,
+        expected_returns=portfolio_result['assumptions']['expected_returns'],
+        scenario_type=scenario_type,
+        scenario_value=scenario_value,
+        initial_savings=total_savings,
+        years=goal_years,
+        monthly_contribution=portfolio_result['monthly_contribution']
+    )
+
+    new_probability = simulate_goal(
+        initial_savings=scenario_result['shocked_savings'],
+        monthly_contribution=scenario_result['monthly_contribution'],
+        real_goal_amount=portfolio_result['goal_analysis']['future_amount'],
+        annual_return=scenario_result['modified_annual_return'],
+        annual_volatility=portfolio_result['volatility'],
+        years=goal_years
+    )
+
+    base_final = portfolio_result['projection']['final_value']
+    new_final = scenario_result['final_value']
+    change_amount = new_final - base_final
+    change_percent = (change_amount / base_final * 100) if base_final > 0 else 0
+
+    scenario_def = SCENARIO_DEFINITIONS.get(scenario_type, {})
+    result = {
         "scenario_type": scenario_type,
         "scenario_value": scenario_value,
         "scenario_label": scenario_def.get('label', scenario_type),
@@ -127,5 +131,8 @@ Türkçe yaz.
         "change_percent": change_percent,
         "new_probability": new_probability,
         "projection_by_year": scenario_result['projection_by_year'],
-        "gemini_comment": gemini_comment
+        "gemini_comment": ""
     }
+    if explain:
+        result["gemini_comment"] = explain_scenario(result, portfolio, communication_level)
+    return result

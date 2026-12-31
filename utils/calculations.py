@@ -1,78 +1,37 @@
-import numpy as np
+import os
+import sys
 from datetime import datetime
+
+import numpy as np
 import pytz
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from utils.market_data import REFERENCE_DATA
 
 turkey_tz = pytz.timezone('Europe/Istanbul')
 
-INFLATION_RATES = {
-    "konut": 0.45,
-    "araç": 0.40,
-    "eğitim": 0.50,
-    "emeklilik": 0.35,
-    "seyahat": 0.30,
-    "diğer": 0.35,
-}
+SIMULATION_COUNT = 10_000
+SIMULATION_SEED = 42
 
-def get_inflation_rate_for_goal(goal_type: str) -> float:
-    goal_lower = goal_type.lower()
-    for key in INFLATION_RATES:
-        if key in goal_lower:
-            return INFLATION_RATES[key]
-    return INFLATION_RATES["diğer"]
+def get_annual_inflation() -> float:
+    return REFERENCE_DATA["inflation_rate"]["value"] / 100
 
 def calculate_real_goal_amount(current_amount: float, goal_type: str, years: int) -> dict:
-    rate = get_inflation_rate_for_goal(goal_type)
-    future_amount = current_amount * ((1 + rate) ** years)
+    rate = get_annual_inflation()
+    multiplier = (1 + rate) ** years
     return {
         "current_amount": current_amount,
-        "future_amount": round(future_amount, 2),
+        "future_amount": round(current_amount * multiplier, 2),
         "inflation_rate": rate,
         "years": years,
         "goal_type": goal_type,
-        "multiplier": round(future_amount / current_amount, 2)
+        "multiplier": round(multiplier, 2)
     }
 
-PORTFOLIO_TEMPLATES = {
-    "Muhafazakâr": {
-        "Altın": 0.30,
-        "Dolar/Euro": 0.25,
-        "Devlet Tahvili": 0.25,
-        "Mevduat": 0.15,
-        "BIST Hisseleri": 0.05,
-    },
-    "Dengeli": {
-        "Altın": 0.25,
-        "Dolar/Euro": 0.20,
-        "BIST Hisseleri": 0.25,
-        "Devlet Tahvili": 0.15,
-        "Mevduat": 0.15,
-    },
-    "Agresif": {
-        "BIST Hisseleri": 0.40,
-        "Dolar/Euro": 0.20,
-        "Altın": 0.20,
-        "Devlet Tahvili": 0.10,
-        "Mevduat": 0.10,
-    },
-}
-
-EXPECTED_RETURNS = {
-    "Altın": 0.20,
-    "Dolar/Euro": 0.15,
-    "BIST Hisseleri": 0.25,
-    "Devlet Tahvili": 0.18,
-    "Mevduat": 0.40,
-}
-
-def get_portfolio_for_profile(risk_profile: str) -> dict:
-    return PORTFOLIO_TEMPLATES.get(risk_profile, PORTFOLIO_TEMPLATES["Dengeli"])
-
-def calculate_portfolio_return(portfolio: dict) -> float:
-    total_return = 0
-    for asset, weight in portfolio.items():
-        expected = EXPECTED_RETURNS.get(asset, 0.20)
-        total_return += weight * expected
-    return round(total_return, 4)
+def _monthly_contributions(monthly_contribution: float, years: int) -> np.ndarray:
+    """Aylık katkılar: gelir gibi tasarrufun da her yıl enflasyon kadar arttığı varsayılır."""
+    growth = (1 + get_annual_inflation()) ** np.arange(years)
+    return np.repeat(monthly_contribution * growth, 12)
 
 def calculate_projection(
     initial_savings: float,
@@ -80,68 +39,88 @@ def calculate_projection(
     annual_return: float,
     years: int
 ) -> dict:
-    monthly_return = annual_return / 12
+    """Her yıl tam beklenen getiri elde edilirse birikimin seyri."""
+    monthly_return = (1 + annual_return) ** (1 / 12) - 1
+    contributions = _monthly_contributions(monthly_contribution, years)
     projection_by_year = []
     current_value = initial_savings
 
-    for year in range(1, years + 1):
-        for month in range(12):
-            current_value = current_value * (1 + monthly_return) + monthly_contribution
-        projection_by_year.append({
-            "year": datetime.now(turkey_tz).year + year,
-            "value": round(current_value, 2)
-        })
+    for month, contribution in enumerate(contributions, 1):
+        current_value = current_value * (1 + monthly_return) + contribution
+        if month % 12 == 0:
+            projection_by_year.append({
+                "year": datetime.now(turkey_tz).year + month // 12,
+                "value": round(float(current_value), 2)
+            })
 
     return {
-        "final_value": round(current_value, 2),
+        "final_value": round(float(current_value), 2),
         "projection_by_year": projection_by_year,
         "annual_return": annual_return,
-        "total_contributed": round(monthly_contribution * 12 * years, 2)
+        "total_contributed": round(float(contributions.sum()), 2)
     }
 
-def calculate_goal_probability(
-    projected_value: float,
+def simulate_goal(
+    initial_savings: float,
+    monthly_contribution: float,
     real_goal_amount: float,
     annual_return: float,
+    annual_volatility: float,
     years: int
 ) -> dict:
-    if projected_value >= real_goal_amount:
-        base_prob = min(95, 70 + (projected_value / real_goal_amount - 1) * 50)
-    else:
-        ratio = projected_value / real_goal_amount
-        base_prob = max(5, ratio * 70)
+    """Monte Carlo: hedefe ulaşan senaryoların oranı ve yıllara göre olası aralık.
 
-    volatility_penalty = 2
-    final_prob = max(5, min(95, base_prob - volatility_penalty))
+    Aylık getiriler lognormal dağılımdan çekilir; ortalaması annual_return'e eşittir.
+    Sabit tohum sayesinde aynı girdiler aynı sonucu verir ve senaryolar karşılaştırılabilir.
+    """
+    log_variance = np.log(1 + (annual_volatility / (1 + annual_return)) ** 2)
+    monthly_mean = (np.log(1 + annual_return) - log_variance / 2) / 12
+    monthly_std = np.sqrt(log_variance / 12)
 
+    rng = np.random.default_rng(SIMULATION_SEED)
+    values = np.full(SIMULATION_COUNT, float(initial_savings))
+    range_by_year = []
+
+    for month, contribution in enumerate(_monthly_contributions(monthly_contribution, years), 1):
+        values = values * np.exp(rng.normal(monthly_mean, monthly_std, SIMULATION_COUNT)) + contribution
+        if month % 12 == 0:
+            low, median, high = np.percentile(values, [10, 50, 90])
+            range_by_year.append({
+                "year": datetime.now(turkey_tz).year + month // 12,
+                "low": round(float(low), 2),
+                "median": round(float(median), 2),
+                "high": round(float(high), 2)
+            })
+
+    success_rate = float((values >= real_goal_amount).mean() * 100)
+    projected_value = calculate_projection(
+        initial_savings, monthly_contribution, annual_return, years
+    )["final_value"]
     shortage = max(0, real_goal_amount - projected_value)
-    monthly_extra_needed = 0
-    if shortage > 0 and years > 0:
-        monthly_rate = annual_return / 12
-        months = years * 12
-        if monthly_rate > 0:
-            monthly_extra_needed = shortage / (((1 + monthly_rate) ** months - 1) / monthly_rate)
-        else:
-            monthly_extra_needed = shortage / months
+    # Ayda 1 TL ek katkının vade sonundaki değeri
+    value_per_extra_lira = calculate_projection(0, 1, annual_return, years)["final_value"]
 
     return {
-        "probability": round(final_prob, 1),
+        # Model belirsizliği nedeniyle hiçbir sonuç kesin (%0 veya %100) gösterilmez.
+        "probability": round(min(99.0, max(1.0, success_rate)), 1),
         "projected_value": round(projected_value, 2),
         "real_goal_amount": round(real_goal_amount, 2),
         "shortage": round(shortage, 2),
-        "monthly_extra_needed": round(monthly_extra_needed, 2),
-        "on_track": projected_value >= real_goal_amount
+        "monthly_extra_needed": round(shortage / value_per_extra_lira, 2),
+        "on_track": projected_value >= real_goal_amount,
+        "range_by_year": range_by_year
     }
 
 def apply_scenario(
     base_portfolio: dict,
+    expected_returns: dict,
     scenario_type: str,
     scenario_value: float,
     initial_savings: float,
     years: int,
     monthly_contribution: float = 0
 ) -> dict:
-    modified_returns = EXPECTED_RETURNS.copy()
+    modified_returns = expected_returns.copy()
     instant_multiplier = 1.0
 
     if scenario_type == "usd_increase":
@@ -174,7 +153,7 @@ def apply_scenario(
         monthly_contribution = monthly_contribution + scenario_value
 
     scenario_return = sum(
-        base_portfolio.get(asset, 0) * modified_returns.get(asset, 0.20)
+        base_portfolio.get(asset, 0) * modified_returns[asset]
         for asset in base_portfolio
     )
 
@@ -190,6 +169,8 @@ def apply_scenario(
     return {
         "scenario_type": scenario_type,
         "scenario_value": scenario_value,
+        "shocked_savings": round(shocked_savings, 2),
+        "monthly_contribution": monthly_contribution,
         "modified_annual_return": round(scenario_return, 4),
         "final_value": projection["final_value"],
         "projection_by_year": projection["projection_by_year"]

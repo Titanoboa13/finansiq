@@ -174,7 +174,7 @@ Kullanıcı Profili:
 Türkçe yaz.
 """
 
-def run_profile_agent(profile_data: dict, api_key: str) -> str:
+def run_profile_agent(profile_data: dict) -> str:
     communication_level = profile_data.get('communication_level', 'orta')
     prompt = get_profile_summary_prompt(profile_data, communication_level)
     return safe_generate(

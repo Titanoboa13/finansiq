@@ -15,22 +15,54 @@ Hiçbir bankadan komisyon almaz. Yalnızca kullanıcının çıkarı için çal�
 - **Kişisel Profil ve Risk Analizi** — Finansal okuryazarlık testi ile kişiye özel risk profili
 - **Piyasa Verileri** — Döviz, altın, BIST100 ve FED faizi canlı; TCMB faizi ve enflasyon son açıklanan resmi değerlerle, tarihiyle birlikte
 - **Enflasyon Düzeltmeli Hedef** — Gerçekçi hedef hesaplama (bugünkü değil, gelecekteki fiyat)
-- **Portföy Önerisi** — Modern Portfolio Theory ile kişiye özel yatırım dağılımı
+- **Portföy Önerisi** — Modern Portfolio Theory ile risk profiline göre optimize edilen yatırım dağılımı
+- **Hedefe Ulaşma Olasılığı** — 10.000 senaryolu Monte Carlo simülasyonu
 - **Senaryo Laboratuvarı** — "Dolar 50 TL olursa?" gibi senaryoları simüle et
 - **Harcama Analizi** — CSV yükle veya manuel giriş ile harcama takibi
 - **Proaktif Alarm Sistemi** — TCMB/FED kararlarında otomatik uyarı
-- **Finansal Asistan** — RAG destekli Gemini tabanlı sohbet
+- **Finansal Asistan** — Soruyu ilgili uzman agent'a yönlendiren, RAG destekli Gemini sohbeti
 - **PDF Rapor** — Grafik ve analizleri içeren profesyonel rapor
 
 ## 🤖 Teknik Mimari
 
 - **LLM:** Google Gemini 3.5 Flash-Lite
 - **Agent Framework:** LangGraph (5 Agent)
+- **Optimizasyon:** SciPy (SLSQP), NumPy
 - **RAG:** LangChain + ChromaDB
 - **Arayüz:** Streamlit
 - **Veri:** yfinance, New York Fed API; TCMB faizi ve TÜİK enflasyonu sabit referans değer
 - **PDF:** ReportLab + Plotly + Kaleido
 - **Veritabanı:** SQLite
+
+### Agent akışı
+
+Bütün sayfalar aynı LangGraph grafiğini çalıştırır. Sohbette hangi uzmanın gerektiğine Gemini karar verir.
+
+```mermaid
+graph LR
+    S[Supervisor] --> PR[Profil Agent]
+    S --> M[Piyasa Agent]
+    S --> P[Portföy Agent]
+    S --> H[Harcama Agent]
+    S --> B[Bilgi Tabanı - RAG]
+    P --> SC[Senaryo Agent]
+    P -- rapor --> H
+    P -- sohbet --> B
+    SC -- sohbet --> B
+    H -- sohbet --> B
+    H -- rapor --> R[Rapor Danışmanı]
+    B --> D[Danışman]
+    B -- riskli soru --> K[Risk Koçu]
+```
+
+### Portföy nasıl hesaplanıyor?
+
+1. **Risk:** Altın, döviz ve BIST'in oynaklığı ve korelasyonu 10 yıllık gerçek fiyatlardan hesaplanır.
+2. **Beklenen getiri:** Geçmiş ortalamalar geleceği iyi tahmin etmediği için kullanılmaz. Risksiz getirinin üzerine, varlığın riskiyle orantılı bir prim eklenir (Black-Litterman denge yaklaşımı).
+3. **Optimizasyon:** Risk profilinin oynaklık sınırı (%6, %11, %17) içinde beklenen getirisi en yüksek dağılım bulunur. Her varlığın ağırlığı %5-50 arasındadır.
+4. **Hedef olasılığı:** 10.000 olası birikim yolu simüle edilir.
+
+**Varsayımlar:** Mevduat ve tahvilin oynaklığı ile korelasyonları, risk primi ve vergi oranları varsayımdır. Enflasyon ve faiz vade boyunca sabit, aylık tasarrufun ise her yıl enflasyon kadar arttığı kabul edilir. Sonuçlar yatırım tavsiyesi değildir.
 
 ## 🏗️ Kurulum
 
@@ -52,6 +84,9 @@ pip install -r requirements.txt
 
 # Uygulamayı başlat
 streamlit run app.py
+
+# Testleri çalıştır (internet ve API anahtarı gerekmez)
+python -m unittest discover tests
 ```
 
 ## 📁 Proje Yapısı
@@ -61,6 +96,7 @@ finansiq/
 ├── pages/           # Streamlit sayfa bileşenleri
 ├── utils/           # Yardımcı modüller
 ├── database/        # SQLite veritabanı katmanı
+├── tests/           # Birim testleri
 ├── data/            # Yerel veri depolama
 └── app.py           # Ana uygulama
 
