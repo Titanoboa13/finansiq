@@ -10,6 +10,13 @@ from agents.expense_agent import parse_csv_expenses, EXPENSE_CATEGORIES
 from agents.orchestrator import run_workflow
 from utils.expense_import import expenses_by_month, month_label, today
 
+COLUMN_LABELS = {'date': 'Tarih', 'description': 'Açıklama', 'category': 'Kategori', 'amount': 'Tutar (₺)'}
+
+def expense_table(expenses):
+    """Kayıtları Türkçe başlıklı tabloya çevirir."""
+    columns = [c for c in COLUMN_LABELS if c in expenses[0]]
+    return pd.DataFrame(expenses)[columns].rename(columns=COLUMN_LABELS)
+
 def analyze_month(expenses, profile):
     """Aynı veri için Gemini'yi her tıklamada yeniden çağırmaz."""
     key = (tuple(e['id'] for e in expenses), profile.get('updated_at'), profile.get('monthly_income'))
@@ -42,11 +49,7 @@ def show_history(months):
 
 def show_records(user_id, month, expenses):
     with st.expander(f"🧾 {month_label(month)} kayıtları ({len(expenses)})"):
-        st.dataframe(
-            pd.DataFrame(expenses)[['date', 'description', 'category', 'amount']]
-            .rename(columns={'date': 'Tarih', 'description': 'Açıklama', 'category': 'Kategori', 'amount': 'Tutar (₺)'}),
-            use_container_width=True, hide_index=True
-        )
+        st.dataframe(expense_table(expenses), use_container_width=True, hide_index=True)
         labels = {e['id']: f"{e['description']} - {e['amount']:,.2f} ₺ ({e['date'] or 'tarihsiz'})" for e in expenses}
         selected = st.multiselect(
             "Silinecek kayıtlar", list(labels), format_func=labels.get, key=f"delete_{month}"
@@ -107,12 +110,11 @@ def show_expenses():
 
                 if expenses:
                     st.success(f"✅ {len(expenses)} harcama kaydı okundu.")
-                    df = pd.DataFrame(expenses)
-                    st.dataframe(df[['description', 'category', 'amount', 'date']].head(20), use_container_width=True)
+                    st.dataframe(expense_table(expenses).head(20), use_container_width=True, hide_index=True)
 
                     if statement['income']:
                         with st.expander(f"💰 {len(statement['income'])} satır gelir veya iade sayıldı, eklenmeyecek"):
-                            st.dataframe(pd.DataFrame(statement['income']), use_container_width=True)
+                            st.dataframe(expense_table(statement['income']), use_container_width=True, hide_index=True)
                     if statement['unreadable']:
                         st.warning(f"⚠️ {statement['unreadable']} satırın tutarı okunamadı ve atlandı.")
                     undated = sum(1 for e in expenses if not e['date'])
@@ -162,8 +164,9 @@ def show_expenses():
 
             if st.session_state.manual_expenses:
                 st.markdown(f"**{len(st.session_state.manual_expenses)} harcama eklendi:**")
-                df = pd.DataFrame(st.session_state.manual_expenses)
-                st.dataframe(df[['date', 'description', 'category', 'amount']], use_container_width=True)
+                st.dataframe(
+                    expense_table(st.session_state.manual_expenses), use_container_width=True, hide_index=True
+                )
 
                 total = sum(e['amount'] for e in st.session_state.manual_expenses)
                 st.metric("Toplam", f"{total:,.0f} ₺")

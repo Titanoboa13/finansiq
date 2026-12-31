@@ -67,13 +67,13 @@ st.markdown("""
     border-color: #0F766E !important;
 }
 
-/* ─── LOGOUT BUTTON (last stButton in sidebar) ─── */
-[data-testid="stSidebar"] [data-testid="stButton"]:last-child button {
+/* ─── LOGOUT BUTTON ─── */
+[data-testid="stSidebar"] .st-key-logout_btn button {
     background-color: #1A0A0A !important;
     color: #FCA5A5 !important;
     border-color: #7F1D1D !important;
 }
-[data-testid="stSidebar"] [data-testid="stButton"]:last-child button:hover {
+[data-testid="stSidebar"] .st-key-logout_btn button:hover {
     background-color: #DC2626 !important;
     color: #FFFFFF !important;
     border-color: #DC2626 !important;
